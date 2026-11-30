@@ -704,21 +704,25 @@ function resizeImage(file,maxW){
 var uploadInfo={note:''};
 function uploadFile(file,folder,onProgress){
   uploadInfo.note='';
-  if(/^video\//.test(file.type)&&file.size>8*1048576&&!confirm('This video is '+(file.size/1048576).toFixed(0)+' MB. Every time someone watches it, that much counts against your free Supabase bandwidth.\n\nA better option: upload it to YouTube (or Vimeo) and paste the link into this field instead. The website plays it without using any of your bandwidth.\n\nUpload it here anyway?'))return Promise.reject(new Error('Upload cancelled. Paste a YouTube or Vimeo link in the box instead.'));
+  if(/^video\//.test(file.type)&&file.size>8*1048576&&!confirm('This video is '+(file.size/1048576).toFixed(0)+' MB. Large videos load slowly on phones and mobile data.\n\nA better option: upload it to YouTube (or Vimeo) and paste the link into this field instead. It plays smoothly for everyone and does not use your storage.\n\nUpload it here anyway?'))return Promise.reject(new Error('Upload cancelled. Paste a YouTube or Vimeo link in the box instead.'));
   return resizeImage(file,1600).then(function(f){
     return api('sign-upload',{body:{filename:f.name,contentType:f.type,folder:folder,size:f.size}}).then(function(sig){
       return new Promise(function(resolve,reject){
         var fd=new FormData();fd.append('cacheControl','31536000');fd.append('',f);
+        var raw=!!sig.uploadHeaders;
         var x=new XMLHttpRequest();x.open('PUT',sig.uploadUrl);
-        if(sig.anonKey){x.setRequestHeader('apikey',sig.anonKey);x.setRequestHeader('Authorization','Bearer '+sig.anonKey);}
-        x.setRequestHeader('x-upsert','false');
+        if(raw){Object.keys(sig.uploadHeaders).forEach(function(k){x.setRequestHeader(k,sig.uploadHeaders[k]);});}
+        else{
+          if(sig.anonKey){x.setRequestHeader('apikey',sig.anonKey);x.setRequestHeader('Authorization','Bearer '+sig.anonKey);}
+          x.setRequestHeader('x-upsert','false');
+        }
         x.upload.onprogress=function(e){if(e.lengthComputable)onProgress(e.loaded/e.total);};
         x.onload=function(){
           if(x.status>=200&&x.status<300)resolve(sig.publicUrl);
           else{var m='Upload failed ('+x.status+').';try{m=JSON.parse(x.responseText).message||m;}catch(e){}reject(new Error(m));}
         };
         x.onerror=function(){reject(new Error('Upload failed. Check your internet connection.'));};
-        x.send(fd);
+        x.send(raw?f:fd);
       });
     });
   });

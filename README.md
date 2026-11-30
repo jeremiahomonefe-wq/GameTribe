@@ -16,7 +16,8 @@ Game Tribe Fest is a static-first event website with a protected admin dashboard
 | --- | --- |
 | HTML, CSS, JavaScript | Public website and admin interface |
 | Vercel | Hosting and serverless API routes |
-| Supabase | Database, stored content, and media storage |
+| Supabase | Database and stored content |
+| Cloudflare R2 | Uploaded photos, videos and PDFs (Supabase Storage is the fallback) |
 | Paystack | Online payments |
 | Resend | Transactional email |
 
@@ -68,7 +69,8 @@ Set these in Vercel. Do not commit secret values or place them in public browser
 | `ADMIN_PASSWORD` | Yes | Main `/admin` login password; use 8 or more characters. |
 | `SUPABASE_URL` | Yes | Supabase Project URL, for example `https://your-project.supabase.co`. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only Supabase service role key. |
-| `SUPABASE_ANON_KEY` | Yes for uploads | Lets the dashboard upload media directly to Supabase Storage. |
+| `SUPABASE_ANON_KEY` | Only without R2 | Lets the dashboard upload media directly to Supabase Storage. Not needed once R2 is set up. |
+| `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Recommended | Store uploaded media in Cloudflare R2 instead of Supabase Storage. See [SETUP-R2.md](SETUP-R2.md). |
 | `PAYSTACK_SECRET_KEY` | Yes for payments | Server-side payment verification and webhook checks. |
 | `PAYSTACK_PUBLIC_KEY` | Recommended | Public key used for Paystack checkout. |
 | `RESEND_API_KEY` | Yes for email | Sends ticket, merch, invitation, and announcement emails. |

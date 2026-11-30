@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import { sb, supabaseConfigured } from './supabase.js';
 import { clientIp, alertOnce, allow, countEvents, addEvent } from './security.js';
 import { getAvailability } from './store.js';
+import { r2Configured, r2Ping } from './r2.js';
 
 const enc = encodeURIComponent;
 
@@ -108,7 +109,11 @@ export async function runHealthChecks() {
       await sb('/rest/v1/site_content?select=key&limit=1');
       return { ok: true, detail: 'Answering normally.' };
     }),
-    timed('File storage (Supabase)', false, async () => {
+    timed(r2Configured() ? 'File storage (Cloudflare R2)' : 'File storage (Supabase)', false, async () => {
+      if (r2Configured()) {
+        const ping = await r2Ping();
+        return { ok: ping.ok, detail: ping.ok ? 'Answering normally.' : 'The R2 bucket answered with ' + ping.status + '.' };
+      }
       if (!supabaseConfigured()) return { ok: false, detail: 'Supabase is not configured.' };
       const r = await fetch(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/storage/v1/bucket/site-media', {
         headers: { Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY, apikey: process.env.SUPABASE_SERVICE_ROLE_KEY }, ...signal()

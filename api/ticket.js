@@ -121,8 +121,8 @@ async function photoSign(req, res) {
   const items = [], rows = [];
   for (let i = 0; i < count; i++) {
     const id = crypto.randomUUID();
-    const signed = await createSignedUpload('images/community-' + id.replace(/-/g, '') + '.webp');
-    items.push({ id, path: signed.path, uploadUrl: signed.uploadUrl });
+    const signed = await createSignedUpload('images/community-' + id.replace(/-/g, '') + '.webp', 'image/webp');
+    items.push({ id, path: signed.path, uploadUrl: signed.uploadUrl, uploadHeaders: signed.uploadHeaders || null });
     rows.push({ id, path: signed.path, caption: caption || null, uploader_name: name, reference, status: 'pending' });
   }
   await sb('/rest/v1/photo_submissions', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: rows });

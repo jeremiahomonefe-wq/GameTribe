@@ -1,5 +1,6 @@
 import { DEFAULT_CONTENT } from './defaults.js';
 import { sb, supabaseConfigured, supabaseUrl } from './supabase.js';
+import { r2Configured, presignPut, r2Delete } from './r2.js';
 
 export const MEDIA_BUCKET = 'site-media';
 
@@ -168,9 +169,21 @@ export async function listSales() {
   return rows || [];
 }
 
-/* Create a one-time upload URL so the browser can send the file straight to
-   Supabase Storage (works for large videos too). */
-export async function createSignedUpload(path) {
+/* Create a one-time upload URL so the browser can send the file straight to storage
+   (works for large videos too). Uses Cloudflare R2 when it is configured, otherwise Supabase.
+   R2 files are shown through the site's own /m/ address, so the stored link stays the same
+   even if the storage behind it changes. */
+export async function createSignedUpload(path, contentType) {
+  if (r2Configured()) {
+    const type = contentType || 'application/octet-stream';
+    return {
+      storage: 'r2',
+      uploadUrl: presignPut(path, type),
+      uploadHeaders: { 'Content-Type': type },
+      path,
+      publicUrl: '/m/' + MEDIA_BUCKET + '/' + path
+    };
+  }
   const data = await sb(
     '/storage/v1/object/upload/sign/' + MEDIA_BUCKET + '/' + path,
     { method: 'POST', body: {} }
@@ -185,6 +198,13 @@ export async function createSignedUpload(path) {
     path,
     publicUrl: supabaseUrl() + '/storage/v1/object/public/' + MEDIA_BUCKET + '/' + path
   };
+}
+
+/* Remove a file from wherever it lives. Files uploaded before the move to R2 are still in
+   Supabase, so both are tried; a file that is already gone is not an error. */
+export async function deleteMedia(path) {
+  if (r2Configured()) { try { await r2Delete(path); } catch { /* keep going */ } }
+  try { await sb('/storage/v1/object/' + MEDIA_BUCKET + '/' + path, { method: 'DELETE' }); } catch { /* may already be gone */ }
 }
 
 /* ---------- capacity, sold out, seat holds ---------- */

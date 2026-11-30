@@ -18,8 +18,9 @@ import {
 } from './_lib/tickets.js';
 import { supabaseConfigured, supabaseUrl, sb } from './_lib/supabase.js';
 import {
-  getContent, saveContent, listSales, getTicketMap, recordSale, markQrSent, createSignedUpload, MEDIA_BUCKET
+  getContent, saveContent, listSales, getTicketMap, recordSale, markQrSent, createSignedUpload, deleteMedia, MEDIA_BUCKET
 } from './_lib/store.js';
+import { r2Configured, r2Ping } from './_lib/r2.js';
 
 /*
  * Who may do what. The main admin (owner) can do everything. Team members are
@@ -370,7 +371,14 @@ export default async function handler(req, res) {
           'Using ' + url + '. It should look like https://abcdefghijklmnop.supabase.co (Project Settings → API → Project URL), not the dashboard page, a db. address or your own website.');
       }
       add('SUPABASE_SERVICE_ROLE_KEY is set', Boolean((process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()), 'Needed to save content.');
-      add('SUPABASE_ANON_KEY is set', Boolean((process.env.SUPABASE_ANON_KEY || '').trim()), 'Needed for photo and video uploads.');
+      if (r2Configured()) {
+        try {
+          const ping = await r2Ping();
+          add('Cloudflare R2 storage is reachable', ping.ok, ping.ok ? 'OK. New photos, videos and PDFs are saved to R2.' : 'R2 answered ' + ping.status + '. Check R2_ACCOUNT_ID, R2_BUCKET and that the API token has Object Read & Write on this bucket.');
+        } catch (e) { add('Cloudflare R2 storage is reachable', false, e.message); }
+      } else {
+        add('SUPABASE_ANON_KEY is set', Boolean((process.env.SUPABASE_ANON_KEY || '').trim()), 'Needed for photo and video uploads (not needed once R2 is set up).');
+      }
       if (supabaseConfigured()) {
         const tests = [
           ['Table site_content is reachable', '/rest/v1/site_content?select=key&limit=1', 'Run supabase/upgrade.sql in the SQL Editor.'],
@@ -466,7 +474,7 @@ export default async function handler(req, res) {
       const dir = ['images', 'videos', 'logos', 'files'].includes(folder) ? folder : 'images';
       const path = dir + '/' + Date.now().toString(36) + '-' +
         crypto.randomBytes(3).toString('hex') + '-' + safeName(filename) + '.' + ext;
-      const signed = await createSignedUpload(path);
+      const signed = await createSignedUpload(path, contentType);
       return res.status(200).json({ ...signed, anonKey: process.env.SUPABASE_ANON_KEY || '' });
     }
 
@@ -526,7 +534,7 @@ export default async function handler(req, res) {
       if (body.decision === 'approve') {
         await sb('/rest/v1/photo_submissions?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { status: 'approved', reviewed_at: new Date().toISOString() } });
       } else if (body.decision === 'remove') {
-        try { await sb('/storage/v1/object/site-media/' + rows[0].path, { method: 'DELETE' }); } catch { /* the file may already be gone */ }
+        await deleteMedia(rows[0].path);
         await sb('/rest/v1/photo_submissions?id=eq.' + id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
       } else return res.status(400).json({ message: 'Choose approve or remove.' });
       await sec.audit(req, who.name, role, 'photo_' + body.decision, id);
