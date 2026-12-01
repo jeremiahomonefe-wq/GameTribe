@@ -170,6 +170,15 @@ a{color:inherit}
 /* videos */
 .videos-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
 @media(min-width:900px){.videos-grid{grid-template-columns:repeat(4,1fr);gap:20px}}
+/* featured layout: the first video is large, the rest sit below it in a row */
+.videos-grid.feature{grid-template-columns:repeat(2,1fr);gap:14px}
+.videos-grid.feature .video-card{aspect-ratio:16/9;border-radius:16px}
+.videos-grid.feature .video-card video{object-fit:contain;background:#000}
+.videos-grid.feature .video-card:first-child{grid-column:1/-1;border:2px solid rgba(251,182,20,.55);border-radius:22px;box-shadow:0 22px 54px rgba(0,0,0,.4)}
+.videos-grid.feature .video-card:first-child .yt-play,.videos-grid.feature .video-card:first-child .video-play-btn{transform:scale(1.3)}
+.videos-grid.feature .video-card:first-child:hover .video-play-btn{transform:scale(1.4)}
+@media(min-width:700px){.videos-grid.feature{grid-template-columns:repeat(3,1fr);gap:20px}}
+.video-embed::after{display:none}
 .video-card{position:relative;aspect-ratio:9/16;border-radius:18px;overflow:hidden;background:#000;border:1px solid rgba(255,255,255,.1)}
 .video-card video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:pointer}
 .video-card::after{content:"";position:absolute;inset:auto 0 0 0;height:35%;background:linear-gradient(to top,rgba(0,0,0,.5),transparent);pointer-events:none}
@@ -595,7 +604,7 @@ a{color:inherit}
         <h2 class="display h2" data-c="videos.title">Game Tribe Moments 🎮</h2>
         <p data-c="videos.subtitle">See what Game Tribe moments look like. Press play.</p>
       </div>
-      <div class="videos-grid" id="videosGrid">
+      <div class="videos-grid feature" id="videosGrid">
         <div class="video-card"><video playsinline preload="none" data-lazy><source src="IMG_5307.MP4" type="video/mp4"></video><button class="video-play-btn" type="button" aria-label="Play video"></button></div>
         <div class="video-card"><video playsinline preload="none" data-lazy><source src="IMG_5308.MP4" type="video/mp4"></video><button class="video-play-btn" type="button" aria-label="Play video"></button></div>
         <div class="video-card"><video playsinline preload="none" data-lazy><source src="IMG_5308.MP4" type="video/mp4"></video><button class="video-play-btn" type="button" aria-label="Play video"></button></div>
@@ -1797,8 +1806,10 @@ document.querySelectorAll('.video-card').forEach(function(card){
     if((m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/i)))return {kind:'youtube',embed:'https://www.youtube-nocookie.com/embed/'+m[1]+'?autoplay=1&rel=0&playsinline=1',thumb:'https://i.ytimg.com/vi/'+m[1]+'/hqdefault.jpg'};
     if((m=u.match(/vimeo\.com\/(?:video\/)?(\d+)/i)))return {kind:'vimeo',embed:'https://player.vimeo.com/video/'+m[1]+'?autoplay=1',thumb:''};
     return null;}
-  function facadeHtml(info){return '<button class="yt-facade" type="button" data-embed="'+esc(info.embed)+'" aria-label="Play video"'+(info.thumb?' style="background-image:url(&quot;'+info.thumb+'&quot;)"':'')+'><span class="yt-play" aria-hidden="true"></span>'+(info.kind==='vimeo'?'<span class="yt-label">Play on Vimeo</span>':'')+'</button>';}
+  function facadeHtml(info,big){return '<button class="yt-facade" type="button" data-embed="'+esc(info.embed)+'" aria-label="Play video"'+(big&&info.kind==='youtube'&&info.thumb?' data-hi="'+info.thumb.replace('hqdefault','maxresdefault')+'"':'')+(info.thumb?' style="background-image:url(&quot;'+info.thumb+'&quot;)"':'')+'><span class="yt-play" aria-hidden="true"></span>'+(info.kind==='vimeo'?'<span class="yt-label">Play on Vimeo</span>':'')+'</button>';}
   document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.yt-facade');if(!b)return;e.preventDefault();var f=document.createElement('iframe');f.src=b.getAttribute('data-embed');f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.setAttribute('allowfullscreen','');f.title='Video';b.parentNode.replaceChild(f,b);});
+  /* the big video swaps to YouTube's full-size picture when there is one (a missing one comes back tiny) */
+  function hiThumbs(){[].forEach.call(document.querySelectorAll('.yt-facade[data-hi]'),function(b){var u=b.getAttribute('data-hi');b.removeAttribute('data-hi');var i=new Image();i.onload=function(){if(i.naturalWidth>200)b.style.backgroundImage='url("'+u+'")';};i.src=u;});}
   window.embedInfo=embedInfo;
   /* videos only start downloading when they are about to be seen */
   function lazyVideos(){var list=[].slice.call(document.querySelectorAll('video[data-lazy]:not([data-lz])'));if(!list.length)return;
@@ -1942,10 +1953,10 @@ document.querySelectorAll('.video-card').forEach(function(card){
     var vcur=[].map.call(document.querySelectorAll('#videosGrid source'),function(x){return x.getAttribute('src');});
     if(vsrc&&vsrc.some(function(x){return embedInfo(x);}))vcur=null;
     if(vsrc&&JSON.stringify(vsrc)!==JSON.stringify(vcur)){   /* only rebuild when the list really changed (avoids cancelled downloads) */
-      setHtml('videosGrid',c.videos.items.filter(function(v){return url(v.src);}).map(function(v){
-        var em=embedInfo(v.src);if(em)return '<div class="video-card video-embed">'+facadeHtml(em)+'</div>';return '<div class="video-card"><video playsinline preload="none" data-lazy><source src="'+esc(url(v.src))+'" type="video/mp4"></video><button class="video-play-btn" type="button" aria-label="Play video"></button></div>';
+      setHtml('videosGrid',c.videos.items.filter(function(v){return url(v.src);}).map(function(v,i){
+        var em=embedInfo(v.src);if(em)return '<div class="video-card video-embed">'+facadeHtml(em,i===0)+'</div>';return '<div class="video-card"><video playsinline preload="none" data-lazy><source src="'+esc(url(v.src))+'" type="video/mp4"></video><button class="video-play-btn" type="button" aria-label="Play video"></button></div>';
       }).join(''));
-      document.querySelectorAll('#videosGrid .video-card').forEach(wireVideoCard);lazyVideos();
+      document.querySelectorAll('#videosGrid .video-card').forEach(wireVideoCard);lazyVideos();hiThumbs();
     }
     if(c.intro&&url(c.intro.video)&&typeof VIDEO_SRC!=='undefined')VIDEO_SRC=url(c.intro.video);
 
