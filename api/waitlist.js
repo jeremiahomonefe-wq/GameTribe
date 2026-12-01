@@ -1,5 +1,6 @@
 /* Public: join the  waitlist for a sold-out ticket. */
-import { getContent } from './_lib/store.js';
+import { getContent, currentEventId } from './_lib/store.js';
+import { eventStamp } from './_lib/edition.js';
 import { sb, supabaseConfigured } from './_lib/supabase.js';
 import { allow, clientIp } from './_lib/security.js';
 import { cleanName, cleanPhone } from './_lib/tickets.js';
@@ -28,7 +29,7 @@ export default async function handler(req, res) {
     await sb('/rest/v1/waitlist?on_conflict=email', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: { name, email, phone: cleanPhone(body.phone) || null, ticket_type: ticketType, quantity: qty, notified_at: null }
+      body: await eventStamp({ name, email, phone: cleanPhone(body.phone) || null, ticket_type: ticketType, quantity: qty, notified_at: null }, await currentEventId())
     });
     return res.status(200).json({ ok: true, message: 'You are on the waitlist! If tickets become available we will email you straight away.' });
   } catch (error) {

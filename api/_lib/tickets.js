@@ -1,5 +1,5 @@
 import { ticketQrPng, ticketToken } from './qr.js';
-import { getCouponByCode, couponUsage } from './store.js';
+import { getCouponByCode, couponUsage, currentEvent } from './store.js';
 
 /*
  * Shared ticket logic used by BOTH api/verify-payment.js (browser) and
@@ -153,6 +153,7 @@ const MAX_INLINE_QR = 5; /* more tickets than this in one email: the rest get a 
  * items: [{ ticket: { label }, reference, quantity, admitsTotal, complimentary }]
  */
 export async function sendTicketsEmail({ to, name, items, origin = '', subject, intro: customIntro, idempotencyKey }) {
+  const eventName = (await currentEvent()).name;   /* the event set in the dashboard, not a fixed year */
   if (!process.env.RESEND_API_KEY) throw new Error('RESEND_API_KEY is not configured.');
   if (!process.env.RESEND_FROM_EMAIL) throw new Error('RESEND_FROM_EMAIL is not configured.');
 
@@ -200,7 +201,7 @@ export async function sendTicketsEmail({ to, name, items, origin = '', subject, 
   const comp = Boolean(first && first.complimentary);
   const many = items.length > 1;
   const intro = customIntro ? customIntro : comp
-    ? 'You have been given a complimentary pass to Game Tribe Fest 2026.'
+    ? 'You have been given a complimentary pass to ' + eventName + '.'
     : many
       ? 'Here are your Game Tribe tickets.'
       : 'Your payment has been successfully verified.';
@@ -233,7 +234,7 @@ export async function sendTicketsEmail({ to, name, items, origin = '', subject, 
             <p>Hi ${escapeHtml(name)},</p>
             <p>${escapeHtml(intro)} ${escapeHtml(advice)}</p>
             ${blocks.join('')}
-            <p>We can't wait to see you at Game Tribe Fest 2026.</p>
+            <p>We can't wait to see you at ${escapeHtml(eventName)}.</p>
           </div>
         </div>
       `,
@@ -246,7 +247,7 @@ ${intro} ${advice}
 
 ${textBlocks.join('\n\n')}
 
-We can't wait to see you at Game Tribe Fest 2026.
+We can't wait to see you at ${eventName}.
       `
     })
   });

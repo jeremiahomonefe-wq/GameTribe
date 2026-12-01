@@ -5,7 +5,8 @@
  * browser tab is closed. Recipients always come from the database, never from the browser.
  */
 import { sb } from './supabase.js';
-import { listSales } from './store.js';
+import { listSales, currentEvent, currentEventId } from './store.js';
+import { eventFilter } from './edition.js';
 import { escapeHtml } from './tickets.js';
 import { normEmail, validEmail } from './team.js';
 
@@ -23,7 +24,8 @@ const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'there';
 export async function recipientsFor(audience) {
   const out = new Map();
   if (audience === 'waitlist') {
-    const rows = (await sb('/rest/v1/waitlist?select=email,name,phone&notified_at=is.null&order=id.asc&limit=5000')) || [];
+    const filter = await eventFilter(await currentEventId());   /* only people waiting for the current event */
+    const rows = (await sb('/rest/v1/waitlist?select=email,name,phone&notified_at=is.null' + filter + '&order=id.asc&limit=5000')) || [];
     for (const r of rows) {
       const email = normEmail(r.email);
       if (validEmail(email) && !out.has(email)) out.set(email, { email, name: r.name || '', phone: r.phone || '' });
@@ -47,11 +49,11 @@ const linkify = (escaped) => escaped.replace(/(https?:\/\/[^\s<]+)/g, (m) => {
   return '<a href="' + url + '" style="color:#E8342A;font-weight:bold">' + url + '</a>' + trail;
 });
 
-export function renderAnnouncement({ subject, body, name, audience }) {
+export function renderAnnouncement({ subject, body, name, audience, eventName = 'Game Tribe Fest' }) {
   const who = firstName(name);
   const plain = String(body).replace(/\{name\}/gi, who);
   const html = linkify(escapeHtml(plain)).replace(/\r?\n/g, '<br>');
-  const why = audience === 'waitlist' ? 'You are receiving this because you joined the Game Tribe Fest 2026 waitlist.' : 'You are receiving this because you hold a ticket for Game Tribe Fest 2026.';
+  const why = audience === 'waitlist' ? 'You are receiving this because you joined the ' + eventName + ' waitlist.' : 'You are receiving this because you hold a ticket for ' + eventName + '.';
   return {
     subject: String(subject).replace(/\{name\}/gi, who),
     html: `
@@ -84,8 +86,9 @@ async function sendOne(msg) {
 /* Sends a chunk; returns { sent, failed, errors[] }. If the batch is refused, falls back to one by one so one bad address cannot block the rest. */
 export async function sendChunk({ recipients, subject, body, audience, idempotencyKey }) {
   if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) throw new Error('RESEND_API_KEY and RESEND_FROM_EMAIL must be set to send email.');
+  const eventName = (await currentEvent()).name;
   const messages = recipients.map((r) => {
-    const m = renderAnnouncement({ subject, body, name: r.name, audience });
+    const m = renderAnnouncement({ subject, body, name: r.name, audience, eventName });
     return withReplyTo({ from: process.env.RESEND_FROM_EMAIL, to: [r.email], subject: m.subject, html: m.html, text: m.text });
   });
   try {
@@ -104,6 +107,6 @@ export async function sendChunk({ recipients, subject, body, audience, idempoten
 }
 
 export async function sendTest({ to, subject, body, audience }) {
-  const m = renderAnnouncement({ subject: '[TEST] ' + subject, body, name: 'Test', audience });
+  const m = renderAnnouncement({ subject: '[TEST] ' + subject, body, name: 'Test', audience, eventName: (await currentEvent()).name });
   await sendOne(withReplyTo({ from: process.env.RESEND_FROM_EMAIL, to: [to], subject: m.subject, html: m.html, text: m.text }));
 }

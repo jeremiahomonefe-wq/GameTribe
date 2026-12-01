@@ -3,7 +3,7 @@
  * of their tickets, each with the SAME reference / ticket number as before plus
  * a QR code and a link to the ticket page.
  */
-import { listSales } from './store.js';
+import { listSales, currentEvent } from './store.js';
 import { getSale } from './checkin.js';
 import { markQrSent } from './store.js';
 import { sendTicketsEmail, itemFromSale } from './tickets.js';
@@ -37,7 +37,7 @@ export async function qrRecipients(mode) {
   return [...byEmail.values()].map((r) => ({ ...r, refs: r.refs.slice(0, 10) }));
 }
 
-const introFor = (n) => 'We have upgraded entry for Game Tribe Fest 2026. ' + (n > 1 ? 'Your tickets and their reference numbers are exactly as before.' : 'Your ticket and its reference number are exactly as before.') +
+const introFor = (n, eventName) => 'We have upgraded entry for ' + eventName + '. ' + (n > 1 ? 'Your tickets and their reference numbers are exactly as before.' : 'Your ticket and its reference number are exactly as before.') +
   ' ' + (n > 1 ? 'Each ticket now has' : 'It now has') + ' a QR code, so you can be checked in at the gate in seconds.';
 
 /* Emails one person. Throws if nothing could be sent. */
@@ -54,7 +54,7 @@ export async function sendQrTickets(rec, { origin, key }) {
     items: sales.map(itemFromSale),
     origin,
     subject: QR_SUBJECT,
-    intro: introFor(sales.length),
+    intro: introFor(sales.length, (await currentEvent()).name),
     idempotencyKey: key
   });
   await markQrSent(sales.map((s) => s.reference));

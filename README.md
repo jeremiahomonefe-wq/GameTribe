@@ -239,3 +239,7 @@ If a feature is unavailable, sign in to `/admin`, run **Check connection**, appl
 ## License
 
 Game Tribe branding, copy, media, code, and event materials are proprietary to Game Tribe. Do not redistribute or commercially reuse them without written permission.
+
+## Running more than one event
+Each event's tickets, feedback, photos and waitlist are kept separate. One-time setup (run
+`supabase/event-separation.sql`) and how to start the next event are in [SETUP-EVENTS.md](SETUP-EVENTS.md).

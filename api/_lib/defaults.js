@@ -192,6 +192,10 @@ export const DEFAULT_CONTENT = {
   /* Checkout options. maxQuantity = most tickets one buyer can add to a
      single payment (they can still pay again for more). */
   ticketing: { maxQuantity: 50, capacityTotal: 0, showLeftBelow: 30 },
+  /* Which event new tickets, feedback, photos and waitlist sign-ups belong to. Change it when you start selling for the next event. */
+  currentEvent: { id: 'gtf-2026', name: 'Game Tribe Fest 2026' },
+  /* Names for older events, shown in the dashboard's event switcher. */
+  pastEvents: { items: [] },
 
   /* ---------- Other pages (About, Memories, FAQs, Contact, Partner) ---------- */
   events: {

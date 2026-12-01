@@ -273,6 +273,8 @@ td .small{color:var(--muted);font-size:12px}
 .pcard small{color:var(--muted,#675f59)}
 .prow{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 
+#eventSel{width:auto;max-width:220px;padding:6px 10px;min-height:0;font-size:13px;font-weight:700}
+.event-tag{background:#FFF1C9;border:1.5px solid #E0A100;color:#5A3E00;border-radius:999px;padding:4px 10px;font:800 11px var(--body,inherit);white-space:nowrap}
 .chip-btn{border:1.5px solid #E0A100;background:#FFF1C9;color:#5A3E00;border-radius:999px;padding:6px 12px;font:800 12px var(--body,inherit);cursor:pointer;white-space:nowrap}
 .chip-btn.bad{border-color:var(--red,#E8342A);background:#FDE5E3;color:#8A1A12}
 .chip-btn[hidden]{display:none}
@@ -326,6 +328,8 @@ td .small{color:var(--muted);font-size:12px}
     <header class="top">
       <button class="mobile-menu-btn" id="menuBtn" type="button" aria-label="Open navigation menu" aria-controls="adminSidebar" aria-expanded="false"><span data-gt-icon="menu"></span></button>
       <h2 id="pageTitle"></h2>
+      <select id="eventSel" aria-label="Event shown in the dashboard" hidden></select>
+      <span class="event-tag" id="eventTag" hidden></span>
       <span class="who" id="who" hidden></span>
       <span class="status" id="status" aria-live="polite"></span>
       <button class="chip-btn" id="gateChip" type="button" data-act="gate-sync-info" hidden></button>
@@ -456,6 +460,13 @@ var SECTIONS=[
    {path:'gallery.kicker',label:'Small text above',type:T},
    {path:'gallery.title',label:'Heading',type:T}]},
   {title:'Photos',help:'The first photo is shown large. The page looks best with 16 photos.',grid:true,list:{path:'gallery.items',itemLabel:'Photo',bulk:'image',blank:{image:''},fields:[{key:'image',label:'Photo',type:IMG}]}}]},
+
+ {id:'currentevent',icon:'calendar',title:'Current event',blocks:[
+  {title:'Which event is open for tickets',help:'New ticket sales, waitlist sign-ups, seat holds, feedback and attendee photos are filed under this event, and ticket availability counts only this event. When you start selling for the next event, change the ID (for example gtf-2027), then click Publish changes. Earlier events stay in the dashboard: use the event switcher at the top.',fields:[
+   {path:'currentEvent.id',label:'Event ID (letters, numbers and hyphens, e.g. gtf-2027)',type:T},
+   {path:'currentEvent.name',label:'Event name (used in emails and the switcher)',type:T}]},
+  {title:'Names for earlier events',help:'Optional. Add the ID and name of each earlier event so the switcher shows its name instead of the ID. Your first event is gtf-2026.',list:{path:'pastEvents.items',itemLabel:'Earlier event',blank:{id:'',name:''},fields:[
+   {key:'id',label:'Event ID',type:T},{key:'name',label:'Name',type:T}]}}]},
 
  {id:'tickets',icon:'ticket',title:'Tickets & prices',custom:'tickets'},
  {id:'coupons',icon:'ticket',title:'Coupons & discounts',custom:'coupons'},
@@ -622,7 +633,7 @@ var SECTIONS=[
 ];
 
 /* ============================================================ */
-var state={content:null,saved:'',dirty:false,section:'event',sales:null,coupons:null,merch:null,leads:null,reports:null,feedback:null,team:null,teamResult:null,salesFilter:'all',role:'owner',me:null,ann:null,annDraft:{audience:'tickets_all',subject:'',body:'',to:'',preview:null},qr:{mode:'pending',preview:null},health:null,scanMode:false,compReq:''};
+var state={content:null,saved:'',dirty:false,section:'event',event:'',events:null,sales:null,coupons:null,merch:null,leads:null,reports:null,feedback:null,team:null,teamResult:null,salesFilter:'all',role:'owner',me:null,ann:null,annDraft:{audience:'tickets_all',subject:'',body:'',to:'',preview:null},qr:{mode:'pending',preview:null},health:null,scanMode:false,compReq:''};
 var $=function(s,r){return (r||document).querySelector(s);};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function getP(o,p){return p.split('.').reduce(function(a,k){return a==null?a:a[k];},o);}
@@ -636,7 +647,7 @@ function migrateLegacyIcons(value){
 }
 function api(action,opt){
   opt=opt||{};
-  return fetch('/api/admin?action='+action,{method:opt.body?'POST':'GET',credentials:'same-origin',headers:opt.body?{'Content-Type':'application/json'}:{},body:opt.body?JSON.stringify(opt.body):undefined})
+  return fetch('/api/admin?action='+action+(state&&state.event?'&event='+encodeURIComponent(state.event):''),{method:opt.body?'POST':'GET',credentials:'same-origin',headers:opt.body?{'Content-Type':'application/json'}:{},body:opt.body?JSON.stringify(opt.body):undefined})
    .then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok){var e=new Error(d.message||('Error '+r.status));e.status=r.status;e.data=d;throw e;}return d;});});
 }
 function toast(msg,err){var t=document.createElement('div');t.className='toast'+(err?' err':'');t.textContent=msg;$('#toastHost').appendChild(t);setTimeout(function(){t.remove();},err?5000:2400);}
@@ -665,10 +676,44 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&e.target&&(e.target.id==='gateCount')&&$('#gateAdmit')){e.preventDefault();$('#gateAdmit').click();}
 });
 
+/* ---------- events: switch the whole dashboard between events ---------- */
+function loadEvents(){
+  return api('events').then(function(d){
+    state.events=d;
+    if(state.event&&d&&d.current&&state.event===d.current.id)state.event='';
+    renderEventSel();
+  }).catch(function(){});
+}
+function renderEventSel(){
+  var sel=$('#eventSel'),tag=$('#eventTag'),d=state.events;
+  if(!sel)return;
+  if(!d||!d.events||d.events.length<2){sel.hidden=true;if(tag)tag.hidden=true;return;}
+  var cur=state.event||d.current.id;
+  sel.innerHTML=d.events.map(function(e){return '<option value="'+esc(e.id)+'"'+(e.id===cur?' selected':'')+'>'+esc(e.name)+(e.current?' (current)':'')+'</option>';}).join('');
+  sel.hidden=false;
+  if(tag){tag.hidden=!state.event;tag.textContent='Viewing a past event';}
+}
+function loadSection(id){
+  state.sales=null;state.reports=null;state.funnel=null;state.feedback=null;state.photos=null;state.coupons=null;
+  if(id==='sales')loadSales();else if(id==='coupons')loadCoupons();else if(id==='reports')loadReports();else if(id==='feedback')loadFeedback();else if(id==='photos')loadPhotos();else if(id==='announce')loadAnnounce();else render();
+}
+(function(){var sel=$('#eventSel');if(sel)sel.addEventListener('change',function(){
+  var cur=state.events&&state.events.current?state.events.current.id:'';
+  state.event=this.value===cur?'':this.value;
+  renderEventSel();loadSection(state.section);
+});})();
+function eventSlug(v){return String(v||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');}
+
 function save(){
+  var oldId='',newId='';
+  try{oldId=eventSlug(((JSON.parse(state.saved)||{}).currentEvent||{}).id);}catch(e){}
+  newId=eventSlug((state.content.currentEvent||{}).id);
+  if(oldId&&newId&&oldId!==newId&&!confirm('You are changing the current event from "'+oldId+'" to "'+newId+'".\n\nFrom now on, new ticket sales, waitlist sign-ups and feedback belong to the new event, ticket availability starts counting from zero, and the gate only admits tickets for the new event.\n\nEarlier events stay in the dashboard under the event switcher.\n\nContinue?'))return;
   var b=$('#saveBtn');b.disabled=true;b.textContent='Publishing…';
   api('save',{body:{content:state.content}}).then(function(){
     state.saved=JSON.stringify(state.content);state.dirty=false;
+    if(oldId!==newId){state.event='';state.sales=null;state.reports=null;state.feedback=null;state.photos=null;state.coupons=null;}
+    loadEvents();
     var s=$('#status');s.textContent='Published ✓ — live in a few seconds';s.className='status ok';s.dataset.keep='1';
     setTimeout(function(){delete s.dataset.keep;markDirty();},6000);
   }).catch(function(e){
@@ -1149,6 +1194,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}c
 function gateCached(){var g=lsGet(GATE_KEY,null);return g&&g.list?g:null;}
 function gateQueue(){return lsGet(QUEUE_KEY,[]);}
 function gateCacheSave(){
+  if(state.event)return false;   /* never save an earlier event's tickets for offline check-in */
   if(!canCheckin()||!state.sales||!state.sales.sales)return false;
   var list={};state.sales.sales.forEach(function(r){list[r.reference]={n:r.name||'',l:r.ticket_label||r.ticket_type||'',t:saleTotal(r),a:saleAdmitted(r),k:r.ticket_number||''};});
   var ok=lsSet(GATE_KEY,{at:Date.now(),n:Object.keys(list).length,list:list});
@@ -1504,7 +1550,7 @@ function healthRun(){
 
 /* ---------- security (main admin only) ---------- */
 var AUDIT_LABELS={login_ok:'Signed in',login_failed:'Failed sign-in',login_blocked:'Blocked: too many tries',content_published:'Published website changes',
-  team_invited:'Invited a team member',team_invite_resent:'Re-sent an invite',team_reset_link:'Sent a password reset link',team_role_changed:'Changed a role',team_removed:'Removed a team member',
+  team_invited:'Invited a team member',event_switched:'Switched the current event',team_invite_resent:'Re-sent an invite',team_reset_link:'Sent a password reset link',team_role_changed:'Changed a role',team_removed:'Removed a team member',
   invite_accepted:'Accepted an invite',invite_failed:'Bad invite link used',password_reset:'Team member set a new password',payment_imported:'Imported a payment from Paystack',
   checkin_undone:'Undid a check-in',sessions_revoked:'Signed everyone out','2step_enabled':'Turned ON 2-step login','2step_disabled':'Turned OFF 2-step login','2step_disable_failed':'Failed to turn off 2-step login'};
 function auditBad(a){return /failed|blocked/.test(a);}
@@ -2087,7 +2133,7 @@ function applyRole(){
 }
 function boot(){
   api('me').then(function(me){
-    state.me=me;state.role=me.role||'owner';state.sales=null;state.team=null;applyRole();
+    state.me=me;state.role=me.role||'owner';state.sales=null;state.team=null;applyRole();loadEvents();
     if(state.role!=='owner'){
       /* Team members never load the website content: the server would refuse it anyway. */
       state.content=null;state.section='sales';

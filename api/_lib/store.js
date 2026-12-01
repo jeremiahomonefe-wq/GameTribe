@@ -1,6 +1,7 @@
 import { DEFAULT_CONTENT } from './defaults.js';
 import { sb, supabaseConfigured, supabaseUrl } from './supabase.js';
 import { r2Configured, presignPut, r2Delete } from './r2.js';
+import { slugEvent, eventsReady, eventFilter, eventStamp, DEFAULT_EVENT_ID } from './edition.js';
 
 export const MEDIA_BUCKET = 'site-media';
 
@@ -77,6 +78,35 @@ export async function getContent({ cache = false } = {}) {
   }
 }
 
+/* The event new records belong to (set in the dashboard: Event -> Current event). */
+export async function currentEvent() {
+  const content = await getContent({ cache: true });
+  const cfg = (content && content.currentEvent) || {};
+  return { id: slugEvent(cfg.id), name: String(cfg.name || '').trim() || 'Game Tribe Fest' };
+}
+export async function currentEventId() {
+  return (await currentEvent()).id;
+}
+
+/* Every event that has data, newest first, with how many sales each has (for the dashboard switcher). */
+export async function listEvents() {
+  const content = await getContent({ cache: true });
+  const current = await currentEvent();
+  const names = new Map((((content.pastEvents || {}).items) || []).filter((x) => x && x.id).map((x) => [slugEvent(x.id), String(x.name || '').trim()]));
+  names.set(current.id, current.name);
+  const counts = new Map();
+  if (await eventsReady()) {
+    try {
+      const rows = (await sb('/rest/v1/ticket_sales?select=event_id&limit=5000')) || [];
+      for (const r of rows) counts.set(r.event_id || DEFAULT_EVENT_ID, (counts.get(r.event_id || DEFAULT_EVENT_ID) || 0) + 1);
+    } catch { /* leave counts empty */ }
+  }
+  const ids = new Set([current.id, ...counts.keys()]);
+  const list = [...ids].map((id) => ({ id, name: names.get(id) || id, sales: counts.get(id) || 0, current: id === current.id }));
+  list.sort((a, b) => (a.current === b.current ? (a.id < b.id ? 1 : -1) : a.current ? -1 : 1));
+  return { current, events: list, ready: await eventsReady() };
+}
+
 export async function saveContent(content) {
   await sb('/rest/v1/site_content?on_conflict=key', {
     method: 'POST',
@@ -117,12 +147,13 @@ export async function couponUsage(code, email = '') {
   if (!supabaseConfigured()) return { total: 0, byEmail: 0 };
   const clean = String(code || '').trim().toUpperCase();
   if (!clean) return { total: 0, byEmail: 0 };
-  const all = (await sb('/rest/v1/ticket_sales?select=email&coupon_code=eq.' + encodeURIComponent(clean) + '&limit=5000')) || [];
+  const filter = await eventFilter(await currentEventId());   /* a coupon's limits start fresh for each event */
+  const all = (await sb('/rest/v1/ticket_sales?select=email&coupon_code=eq.' + encodeURIComponent(clean) + filter + '&limit=5000')) || [];
   const target = String(email || '').trim().toLowerCase();
   return { total: all.length, byEmail: target ? all.filter((row) => String(row.email || '').trim().toLowerCase() === target).length : 0 };
 }
 
-const NEW_SALE_COLUMNS = ['quantity', 'unit_price', 'coupon_code', 'coupon_name', 'admits_per_unit', 'admits_total', 'qr_sent_at'];
+const NEW_SALE_COLUMNS = ['quantity', 'unit_price', 'coupon_code', 'coupon_name', 'admits_per_unit', 'admits_total', 'qr_sent_at', 'event_id'];
 
 /* Record a paid ticket. Safe to call more than once for the same reference
    (webhook + browser verification both call it).
@@ -133,6 +164,16 @@ export async function recordSale(row, opts = {}) {
   const clean = {};
   for (const [k, v] of Object.entries(row)) {
     if (v !== undefined && v !== null && v !== '') clean[k] = v;
+  }
+  /* Label a NEW sale with the current event. A sale that is already saved keeps its own event,
+     so the webhook and the browser check calling this again later can never move it. */
+  if (!clean.event_id && clean.reference && (await eventsReady())) {
+    let existing = null;
+    try {
+      const found = await sb('/rest/v1/ticket_sales?reference=eq.' + encodeURIComponent(clean.reference) + '&select=event_id&limit=1');
+      existing = found && found[0];
+    } catch { /* treat as new */ }
+    if (!existing) clean.event_id = await currentEventId();
   }
   const send = (body) => sb('/rest/v1/ticket_sales?on_conflict=reference', {
     method: 'POST',
@@ -164,8 +205,11 @@ export async function recordSale(row, opts = {}) {
   }
 }
 
-export async function listSales() {
-  const rows = await sb('/rest/v1/ticket_sales?select=*&order=created_at.desc&limit=5000');
+/* Sales for one event. No argument = the current event; { event: 'all' } = every event. */
+export async function listSales({ event } = {}) {
+  const id = event === undefined ? await currentEventId() : event;
+  const filter = await eventFilter(id);
+  const rows = await sb('/rest/v1/ticket_sales?select=*&order=created_at.desc&limit=5000' + filter);
   return rows || [];
 }
 
@@ -215,13 +259,13 @@ export async function createReservation(row) {
   const rows = await sb('/rest/v1/reservations', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: {
+    body: await eventStamp({
       reference: row.reference,
       ticket_type: row.ticket_type,
       quantity: row.quantity,
       people: row.people,
       expires_at: new Date(Date.now() + HOLD_MINUTES * 60 * 1000).toISOString()
-    }
+    }, await currentEventId())
   });
   return rows && rows[0];
 }
@@ -246,10 +290,11 @@ export async function getAvailability({ beforeId } = {}) {
     list.forEach((t) => { out.tickets[t.id] = { left: null, soldOut: false }; out.limited[t.id] = false; });
     return out;
   }
-  const sales = (await sb('/rest/v1/ticket_sales?select=reference,ticket_type,quantity,admits_total&limit=5000')) || [];
+  const filter = await eventFilter(await currentEventId());   /* capacity is counted for the current event only */
+  const sales = (await sb('/rest/v1/ticket_sales?select=reference,ticket_type,quantity,admits_total' + filter + '&limit=5000')) || [];
   let holds = [];
   try {
-    holds = (await sb('/rest/v1/reservations?select=id,reference,ticket_type,quantity,people&expires_at=gte.' + encU(new Date().toISOString()) + '&limit=2000')) || [];
+    holds = (await sb('/rest/v1/reservations?select=id,reference,ticket_type,quantity,people&expires_at=gte.' + encU(new Date().toISOString()) + filter + '&limit=2000')) || [];
   } catch (e) { holds = []; }   /* table not created yet: no holds */
   const sold = new Set(sales.map((x) => x.reference));
   holds = holds.filter((h) => !sold.has(h.reference) && (beforeId === undefined || Number(h.id) < Number(beforeId)));

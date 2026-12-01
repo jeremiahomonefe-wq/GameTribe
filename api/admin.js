@@ -18,8 +18,10 @@ import {
 } from './_lib/tickets.js';
 import { supabaseConfigured, supabaseUrl, sb } from './_lib/supabase.js';
 import {
-  getContent, saveContent, listSales, getTicketMap, recordSale, markQrSent, createSignedUpload, deleteMedia, MEDIA_BUCKET
+  getContent, saveContent, listSales, getTicketMap, recordSale, markQrSent, createSignedUpload, deleteMedia, MEDIA_BUCKET,
+  currentEvent, currentEventId, listEvents
 } from './_lib/store.js';
+import { slugEvent, eventFilter, eventStamp } from './_lib/edition.js';
 import { r2Configured, r2Ping } from './_lib/r2.js';
 
 /*
@@ -37,6 +39,22 @@ const PERMS = {
   communications: new Set(['me', 'announce-list', 'announce-preview', 'announce-test', 'announce-create', 'announce-send', 'waitlist-list', 'waitlist-remove', 'feedback-list', 'feedback-send', 'feedback-test']),
   insights: new Set(['me', 'reports', 'funnel', 'feedback-list'])
 };
+/* Everyone who can see event data may ask which events exist (names and counts only). */
+for (const key of Object.keys(PERMS)) { if (PERMS[key]) PERMS[key].add('events'); }
+
+/* Which event a request is about: ?event=gtf-2026, or the current event when none is given. */
+async function pickEvent(req) {
+  const raw = String((req.query && req.query.event) || '').trim();
+  return raw ? slugEvent(raw) : await currentEventId();
+}
+
+/* A ticket from an earlier event must not be admitted at today's gate. */
+async function otherEvent(sale) {
+  if (!sale || !sale.event_id) return null;
+  const now = await currentEvent();
+  return sale.event_id === now.id ? null : { id: sale.event_id, now };
+}
+
 function allowed(role, action) {
   const p = PERMS[role];
   return p === null || Boolean(p && p.has(action));
@@ -391,6 +409,7 @@ export default async function handler(req, res) {
           ['Table admin_security is reachable (2-step login, sign-out-everywhere)', '/rest/v1/admin_security?select=id&limit=1', 'Run supabase/upgrade.sql in the SQL Editor.'],
           ['Column ticket_sales.qr_sent_at exists (needed to send QR tickets)', '/rest/v1/ticket_sales?select=qr_sent_at&limit=1', 'Run supabase/upgrade.sql in the SQL Editor.'],
           ['Table error_log is reachable (error monitoring)', '/rest/v1/error_log?select=id&limit=1', 'Run supabase/upgrade.sql in the SQL Editor.'],
+          ['Event separation is set up (event_id columns)', '/rest/v1/ticket_sales?select=event_id&limit=1', 'Run supabase/event-separation.sql in the SQL Editor.'],
           ['Table reservations is reachable (ticket holds)', '/rest/v1/reservations?select=id&limit=1', 'Run supabase/upgrade.sql in the SQL Editor.'],
           ['Table waitlist is reachable', '/rest/v1/waitlist?select=id&limit=1', 'Run supabase/upgrade.sql in the SQL Editor.'],
           ['Table announcements is reachable', '/rest/v1/announcements?select=id&limit=1', 'Run supabase/upgrade.sql in the SQL Editor.'],
@@ -454,7 +473,13 @@ export default async function handler(req, res) {
       const { content } = await readBody(req);
       const problem = validateContent(content);
       if (problem) return res.status(400).json({ message: problem });
+      /* Keep the event settings tidy: ids are letters, numbers and hyphens only. */
+      const before = await currentEvent();
+      const ce = content.currentEvent && typeof content.currentEvent === 'object' ? content.currentEvent : {};
+      content.currentEvent = { id: slugEvent(ce.id, before.id), name: String(ce.name || '').trim().slice(0, 80) || 'Game Tribe Fest' };
+      content.pastEvents = { items: ((((content.pastEvents || {}).items) || []).filter((x) => x && x.id)).slice(0, 40).map((x) => ({ id: slugEvent(x.id), name: String(x.name || '').trim().slice(0, 80) })) };
       await saveContent(content);
+      if (content.currentEvent.id !== before.id) await sec.audit(req, who.name, role, 'event_switched', before.id + ' -> ' + content.currentEvent.id);
       await sec.audit(req, who.name, role, 'content_published');
       return res.status(200).json({ ok: true, savedAt: new Date().toISOString() });
     }
@@ -478,16 +503,21 @@ export default async function handler(req, res) {
       return res.status(200).json({ ...signed, anonKey: process.env.SUPABASE_ANON_KEY || '' });
     }
 
+    if (action === 'events' && req.method === 'GET') {
+      return res.status(200).json(await listEvents());
+    }
+
     if (action === 'sales' && req.method === 'GET') {
       if (!supabaseConfigured()) return res.status(200).json({ sales: [], configured: false, role });
-      const sales = await listSales();
+      const eventId = await pickEvent(req);
+      const sales = await listSales({ event: eventId });
       /* role is included so an open dashboard notices a role change without a reload */
       const capacityTotal = Number(((await getContent()).ticketing || {}).capacityTotal) || 0;
-      return res.status(200).json({ sales: role === 'owner' ? sales : sales.map(hideMoney), configured: true, role, capacityTotal, financial: role === 'owner' });
+      return res.status(200).json({ sales: role === 'owner' ? sales : sales.map(hideMoney), configured: true, role, capacityTotal, financial: role === 'owner', event: eventId });
     }
 
     if (action === 'reports' && req.method === 'GET') {
-      const sales = await listSales();
+      const sales = await listSales({ event: await pickEvent(req) });
       const orders = (await sb('/rest/v1/merch_orders?status=in.(paid,ready,collected)&select=amount,status,items,paid_at&limit=5000')) || [];
       const ticketRevenue = sales.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
       const merchRevenue = orders.reduce((sum, order) => sum + Number(order.amount || 0), 0);
@@ -499,7 +529,7 @@ export default async function handler(req, res) {
     }
     if (action === 'funnel' && req.method === 'GET') {
       const events = await readEvents(30);
-      const sales = await listSales();
+      const sales = await listSales({ event: 'all' });   /* a 30-day view by date, so it covers every event */
       const days = {};
       const touch = (day) => days[day] || (days[day] = { day, view: 0, session: 0, checkout_start: 0, merch_checkout: 0, paid: 0 });
       events.rows.forEach((row) => { if (row && row.event) touch(row.day)[row.event] = Number(row.count) || 0; });
@@ -521,7 +551,7 @@ export default async function handler(req, res) {
     }
     if (action === 'photos-list' && req.method === 'GET') {
       try {
-        const rows = (await sb('/rest/v1/photo_submissions?select=id,path,caption,uploader_name,status,created_at&order=created_at.desc&limit=300')) || [];
+        const rows = (await sb('/rest/v1/photo_submissions?select=id,path,caption,uploader_name,status,created_at&order=created_at.desc&limit=300' + (await eventFilter(await pickEvent(req))))) || [];
         return res.status(200).json({ configured: true, photos: rows });
       } catch { return res.status(200).json({ configured: false, photos: [] }); }
     }
@@ -541,7 +571,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
     if (action === 'feedback-list' && req.method === 'GET') {
-      const feedback = (await sb('/rest/v1/attendee_feedback?select=reference,rating,favourite,improvements,recommend,submitted_at,created_at&order=submitted_at.desc&limit=1000')) || [];
+      const feedback = (await sb('/rest/v1/attendee_feedback?select=reference,rating,favourite,improvements,recommend,submitted_at,created_at&order=submitted_at.desc&limit=1000' + (await eventFilter(await pickEvent(req))))) || [];
       return res.status(200).json({ feedback });
     }
     if (action === 'feedback-test' && req.method === 'POST') {
@@ -560,12 +590,13 @@ export default async function handler(req, res) {
       const body = await readBody(req);
       if (body.confirm !== 'SEND') return res.status(400).json({ message: 'Confirm this post-event email before sending.' });
       if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) return res.status(503).json({ message: 'Email is not configured yet.' });
-      const sales = await listSales();
+      const eventId = await pickEvent(req);
+      const sales = await listSales({ event: eventId });
       const origin = siteOrigin(req);
       const messages = [];
       for (const sale of sales.slice(0, 2000)) {
         const token = crypto.randomBytes(24).toString('base64url');
-        const rows = await sb('/rest/v1/attendee_feedback?on_conflict=reference', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: { reference: sale.reference, token } });
+        const rows = await sb('/rest/v1/attendee_feedback?on_conflict=reference', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: await eventStamp({ reference: sale.reference, token }, sale.event_id || eventId) });
         const record = rows && rows[0];
         if (!record || !sale.email) continue;
         const link = origin + '/feedback?t=' + encodeURIComponent(record.token);
@@ -645,7 +676,7 @@ export default async function handler(req, res) {
     if (action === 'coupon-list' && req.method === 'GET') {
       const coupons = (await sb('/rest/v1/ticket_coupons?select=*&order=created_at.desc&limit=1000')) || [];
       let sales = [];
-      try { sales = (await sb('/rest/v1/ticket_sales?select=coupon_code&coupon_code=not.is.null&limit=5000')) || []; } catch (error) { console.error('COUPON USAGE LOOKUP ERROR:', error.message); }
+      try { sales = (await sb('/rest/v1/ticket_sales?select=coupon_code&coupon_code=not.is.null' + (await eventFilter(await pickEvent(req))) + '&limit=5000')) || []; } catch (error) { console.error('COUPON USAGE LOOKUP ERROR:', error.message); }
       const usage = sales.reduce((out, sale) => { const code = String(sale.coupon_code || '').toUpperCase(); if (code) out[code] = (out[code] || 0) + 1; return out; }, {});
       return res.status(200).json({ coupons: coupons.map((coupon) => ({ ...coupon, uses: usage[String(coupon.code || '').toUpperCase()] || 0 })) });
     }
@@ -783,7 +814,7 @@ export default async function handler(req, res) {
       } catch (e) {
         return res.status(502).json({ message: 'Could not read from Paystack. ' + e.message });
       }
-      const saved = new Set((await listSales()).map((r) => r.reference));
+      const saved = new Set((await listSales({ event: 'all' })).map((r) => r.reference));
       const tickets = await getTicketMap();
       const missing = [];
       for (const tx of found.transactions) {
@@ -1053,7 +1084,7 @@ export default async function handler(req, res) {
     if (action.indexOf('announce-') === 0 || action.indexOf('waitlist-') === 0) {
       if (!supabaseConfigured()) return res.status(503).json({ message: 'Supabase is not connected yet.' });
       if (action === 'waitlist-list' && req.method === 'GET') {
-        const rows = (await sb('/rest/v1/waitlist?select=id,created_at,name,email,phone,ticket_type,quantity,notified_at&order=id.asc&limit=2000')) || [];
+        const rows = (await sb('/rest/v1/waitlist?select=id,created_at,name,email,phone,ticket_type,quantity,notified_at&order=id.asc&limit=2000' + (await eventFilter(await pickEvent(req))))) || [];
         return res.status(200).json({ waitlist: rows });
       }
       if (action === 'announce-list' && req.method === 'GET') {
@@ -1159,6 +1190,8 @@ export default async function handler(req, res) {
       if (!scanned) return res.status(400).json({ message: 'That QR code is not a Game Tribe ticket.' });
       const found = await gate.getSale(scanned);
       if (!found) return res.status(404).json({ message: 'That ticket is not in the system.' });
+      const other = await otherEvent(found);
+      if (other) return res.status(409).json({ message: 'This ticket is for an earlier event (' + other.id + '), not ' + other.now.name + '.', wrongEvent: true });
       return res.status(200).json({ sale: role === 'owner' ? found : hideMoney(found) });
     }
 
@@ -1169,6 +1202,10 @@ export default async function handler(req, res) {
       const n = Number(count);
       if (typeof reference !== 'string' || !reference || reference.length > 100 || !Number.isInteger(n) || n < 1 || n > 1000) {
         return res.status(400).json({ message: 'Choose how many people to ' + (action === 'checkin' ? 'admit' : 'remove') + '.' });
+      }
+      if (action === 'checkin') {
+        const other = await otherEvent(await gate.getSale(reference));
+        if (other) return res.status(409).json({ message: 'This ticket is for an earlier event (' + other.id + '), not ' + other.now.name + '.', wrongEvent: true });
       }
       const result = action === 'checkin'
         ? await gate.admit(reference, n, who.name, role)

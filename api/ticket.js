@@ -123,7 +123,8 @@ async function photoSign(req, res) {
     const id = crypto.randomUUID();
     const signed = await createSignedUpload('images/community-' + id.replace(/-/g, '') + '.webp', 'image/webp');
     items.push({ id, path: signed.path, uploadUrl: signed.uploadUrl, uploadHeaders: signed.uploadHeaders || null });
-    rows.push({ id, path: signed.path, caption: caption || null, uploader_name: name, reference, status: 'pending' });
+    /* a photo belongs to the event its ticket was bought for (sale.event_id only exists once the SQL has been run) */
+    rows.push({ id, path: signed.path, caption: caption || null, uploader_name: name, reference, status: 'pending', ...(sale.event_id ? { event_id: sale.event_id } : {}) });
   }
   await sb('/rest/v1/photo_submissions', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: rows });
   return res.status(200).json({ items, anonKey: process.env.SUPABASE_ANON_KEY || '' });
