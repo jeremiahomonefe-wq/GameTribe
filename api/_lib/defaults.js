@@ -398,6 +398,8 @@ export const DEFAULT_CONTENT = {
         { value: 'IRL', label: 'Real community moments' },
         { value: '360°', label: 'On-ground & social visibility' }
       ],
+      /* "Last event in numbers" for sponsors. Hidden until you add numbers (Advertise page > Last event in numbers). */
+      proof: { kicker: 'Last event in numbers', title: 'What sponsors got', intro: 'Real numbers from the last Game Tribe Fest.', cta: 'Become a sponsor', items: [] },
       formPill: 'Let’s make a play',
       formTitle: 'Tell us about your brand.',
       formIntro: 'Send a quick brief and the Game Tribe partnerships team will get back to you.',

@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { sb, supabaseConfigured } from './_lib/supabase.js';
 import { getSale } from './_lib/checkin.js';
 import { allow, clientIp, turnstileOn, verifyTurnstile } from './_lib/security.js';
-import { referenceFromToken, ticketToken, ticketQrPng } from './_lib/qr.js';
+import { splitToken, macMatches, ticketToken, ticketQrPng } from './_lib/qr.js';
 import { ticketNumberFor, sendTicketsEmail, itemFromSale, siteOrigin, resolveCoupon } from './_lib/tickets.js';
 import { getAvailability, getContent, getCouponByCode, listSales, markQrSent, createSignedUpload } from './_lib/store.js';
 import { normEmail, validEmail } from './_lib/team.js';
@@ -103,13 +103,15 @@ async function validateCoupon(req, res) {
 const MAX_PHOTOS_PER_TICKET = 6;
 async function photoSign(req, res) {
   const body = typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body); } catch { return {}; } })() : (req.body || {});
-  const reference = referenceFromToken(body.t);
-  if (!reference) return res.status(404).json({ message: 'This ticket link is not valid.' });
+  const parsed = splitToken(body.t);
+  if (!parsed) return res.status(404).json({ message: 'This ticket link is not valid.' });
+  const reference = parsed.reference;
   if (!supabaseConfigured()) return res.status(503).json({ message: 'Photo sharing is not available right now.' });
   if (!(await allow('photo-sign', clientIp(req), 12, 60 * 60 * 1000))) return res.status(429).json({ message: 'Too many uploads. Please try again later.' });
   let sale = null;
   try { sale = await getSale(reference); } catch { return res.status(503).json({ message: 'Please try again shortly.' }); }
-  if (!sale) return res.status(404).json({ message: 'We could not find this ticket.' });
+  if (!sale || !macMatches(reference, parsed.mac, Number(sale.transfer_count) || 0)) return res.status(404).json({ message: 'We could not find this ticket.' });
+  if (sale.refunded_at) return res.status(404).json({ message: 'This ticket is no longer valid.' });
   const count = Math.max(1, Math.min(3, Number(body.count) || 1));
   let existing;
   try { existing = (await sb('/rest/v1/photo_submissions?reference=eq.' + encodeURIComponent(reference) + '&status=neq.rejected&select=id&limit=20')) || []; }
@@ -144,20 +146,24 @@ export default async function handler(req, res) {
   if (!(await allow('ticket-page', clientIp(req), 120, 10 * 60 * 1000))) {
     return res.status(429).json({ message: 'Too many requests. Please try again in a few minutes.' });
   }
-  const reference = referenceFromToken(req.query && req.query.t);
-  if (!reference) return res.status(404).json({ message: 'This ticket link is not valid.' });
+  const parsed = splitToken(req.query && req.query.t);
+  if (!parsed) return res.status(404).json({ message: 'This ticket link is not valid.' });
+  const reference = parsed.reference;
   if (!supabaseConfigured()) return res.status(503).json({ message: 'Tickets are not available right now.' });
 
   let sale = null;
   try { sale = await getSale(reference); } catch (e) { return res.status(503).json({ message: 'Tickets are not available right now. Please try again shortly.' }); }
-  if (!sale) return res.status(404).json({ message: 'We could not find this ticket.' });
+  const version = Number(sale && sale.transfer_count) || 0;
+  /* a transferred ticket's old link stops working, and so does a refunded ticket */
+  if (!sale || !macMatches(reference, parsed.mac, version)) return res.status(404).json({ message: 'We could not find this ticket.' });
+  if (sale.refunded_at) return res.status(404).json({ message: 'This ticket is no longer valid.' });
 
   if (req.query.qr) {
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'private, max-age=86400');
-    return res.status(200).send(ticketQrPng(reference, 10));
+    return res.status(200).send(ticketQrPng(reference, 10, version));
   }
-  const token = ticketToken(reference);
+  const token = ticketToken(reference, version);
   res.setHeader('Cache-Control', 'private, no-store');
   return res.status(200).json({
     name: shortName(sale.name),

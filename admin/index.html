@@ -273,6 +273,10 @@ td .small{color:var(--muted);font-size:12px}
 .pcard small{color:var(--muted,#675f59)}
 .prow{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 
+.ckrow{display:grid;grid-template-columns:auto 1fr 150px 150px 130px auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.ckrow.done .cktitle b{text-decoration:line-through;opacity:.55}
+.ckrow input[type=checkbox]{width:20px;height:20px;min-height:0}
+@media(max-width:900px){.ckrow{display:flex;flex-wrap:wrap}.ckrow .cktitle{flex:1 1 calc(100% - 40px)}.ckrow input[type=text],.ckrow input[type=date],.ckrow select{flex:1 1 130px}}
 #eventSel{width:auto;max-width:220px;padding:6px 10px;min-height:0;font-size:13px;font-weight:700}
 .event-tag{background:#FFF1C9;border:1.5px solid #E0A100;color:#5A3E00;border-radius:999px;padding:4px 10px;font:800 11px var(--body,inherit);white-space:nowrap}
 .chip-btn{border:1.5px solid #E0A100;background:#FFF1C9;color:#5A3E00;border-radius:999px;padding:6px 12px;font:800 12px var(--body,inherit);cursor:pointer;white-space:nowrap}
@@ -432,9 +436,11 @@ var SECTIONS=[
     fields:[{key:'title',label:'Category name (shown above the logos)',type:T},
             {key:'size',label:'Logo size',type:'select',options:[['normal','Normal'],['large','Large (good for featured brands)']]},
             {key:'subtitle',label:'Short text under the name (optional)',type:T,full:true}],
-    nested:[{key:'items',title:'Logos',itemLabel:'Logo',grid:true,blank:{image:'',name:'',link:''},
+    nested:[{key:'items',title:'Logos',itemLabel:'Logo',grid:true,blank:{image:'',name:'',link:'',deal:'',dealCode:''},
       fields:[{key:'image',label:'Logo',type:IMG,contain:true},{key:'name',label:'Name',type:T},
-              {key:'link',label:'Website link (optional)',type:T,help:'Clicking the logo opens this site inside a Game Tribe page, e.g. yoursite.com/get.falconlite.com'}]}]}}]},
+              {key:'link',label:'Website link (optional)',type:T,help:'Clicking the logo opens this site inside a Game Tribe page, e.g. yoursite.com/get.falconlite.com'},
+              {key:'deal',label:'Deal for attendees (optional)',type:T,help:'Shown as a banner on this sponsor’s Game Tribe page, e.g. 10% off for Game Tribe guests.'},
+              {key:'dealCode',label:'Deal code (optional)',type:T}]}]}}]},
 
  {id:'vendorBand',icon:'store',title:'Vendor invitation',blocks:[
   {title:'Red vendor section',fields:[
@@ -476,6 +482,8 @@ var SECTIONS=[
  {id:'photos',icon:'images',title:'Attendee photos',custom:'photos'},
  {id:'merch',icon:'bag',title:'Merch products & orders',custom:'merch'},
  {id:'leads',icon:'megaphone',title:'Advertising leads',custom:'leads'},
+ {id:'vendors',icon:'store',title:'Vendor applications',custom:'vendors'},
+ {id:'checklist',icon:'target',title:'Pre-event checklist',custom:'checklist'},
  {id:'announce',icon:'megaphone',title:'Announcements',custom:'announce'},
  {id:'team',icon:'users',title:'Team & access',custom:'team'},
  {id:'security',icon:'lock',title:'Security',custom:'security'},
@@ -615,6 +623,11 @@ var SECTIONS=[
    {path:'pages.advertise.heroImage',label:'Poster / picture beside the heading',type:IMG,full:true}]},
   {title:'Event detail chips',help:'Small labels under the intro, such as the date and venue.',list:{path:'pages.advertise.chips',itemLabel:'Chip',blank:{text:''},fields:[{key:'text',label:'Text',type:T,full:true}]}},
   {title:'Quick facts',help:'Three short highlights shown under the intro.',list:{path:'pages.advertise.stats',itemLabel:'Fact',blank:{value:'',label:''},fields:[{key:'value',label:'Big text',type:T},{key:'label',label:'Small text',type:T}]}},
+  {title:'Last event in numbers (proof for sponsors)',help:'Shown above the packages once there is at least one number. “Fill from event data” starts from your real ticket, gate and photo numbers; edit anything, and add numbers the site cannot see (video views, social reach) by hand.',fields:[
+   {path:'pages.advertise.proof.kicker',label:'Small tag',type:T},{path:'pages.advertise.proof.title',label:'Heading',type:T},
+   {path:'pages.advertise.proof.intro',label:'Sentence below',type:TA,full:true},{path:'pages.advertise.proof.cta',label:'Button text',type:T}],
+   list:{path:'pages.advertise.proof.items',itemLabel:'Number',blank:{value:'',label:''},fields:[{key:'value',label:'Big number (e.g. 1,200+)',type:T},{key:'label',label:'What it counts',type:T}]},
+   button:{act:'proof-fill',label:'Fill from event data'}},
   {title:'Enquiry form',fields:[
    {path:'pages.advertise.formPill',label:'Small tag',type:T},{path:'pages.advertise.formTitle',label:'Heading',type:T},{path:'pages.advertise.formIntro',label:'Intro sentence',type:TA,full:true},
    {path:'pages.advertise.formNote',label:'Note under the form',type:TA,full:true},{path:'pages.advertise.formButton',label:'Button text',type:T}]},
@@ -633,7 +646,7 @@ var SECTIONS=[
 ];
 
 /* ============================================================ */
-var state={content:null,saved:'',dirty:false,section:'event',event:'',events:null,sales:null,coupons:null,merch:null,leads:null,reports:null,feedback:null,team:null,teamResult:null,salesFilter:'all',role:'owner',me:null,ann:null,annDraft:{audience:'tickets_all',subject:'',body:'',to:'',preview:null},qr:{mode:'pending',preview:null},health:null,scanMode:false,compReq:''};
+var state={content:null,saved:'',dirty:false,section:'event',event:'',events:null,vendors:null,checklist:null,vFilter:'all',sales:null,coupons:null,merch:null,leads:null,reports:null,feedback:null,team:null,teamResult:null,salesFilter:'all',role:'owner',me:null,ann:null,annDraft:{audience:'tickets_all',subject:'',body:'',to:'',preview:null},qr:{mode:'pending',preview:null},health:null,scanMode:false,compReq:''};
 var $=function(s,r){return (r||document).querySelector(s);};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function getP(o,p){return p.split('.').reduce(function(a,k){return a==null?a:a[k];},o);}
@@ -676,6 +689,184 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&e.target&&(e.target.id==='gateCount')&&$('#gateAdmit')){e.preventDefault();$('#gateAdmit').click();}
 });
 
+/* ---------- ops pack: vendors, checklist, ticket transfers and refunds, sponsor numbers ---------- */
+function opsFail(e){if(e&&e.status===401){showLogin();return;}toast((e&&e.message)||'Something went wrong.',true);}
+function pill(text,kind){var c={ok:'#e3f4e6;color:#1b6b2a',bad:'#fde8e6;color:#b8231b',warn:'#fff3cf;color:#6a4a00',mute:'#eee7df;color:#5b4d43'}[kind||'mute'];return '<span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;background:'+c+'">'+esc(text)+'</span>';}
+function localDate(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function shortDay(s){var d=new Date(String(s)+'T00:00:00');return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'});}
+
+/* sponsor page numbers */
+function proofFill(btn){
+  btn.disabled=true;
+  api('proof-numbers').then(function(d){
+    var f=function(n){return Number(n).toLocaleString('en-NG');},items=[];
+    if(d.tickets)items.push({value:f(d.tickets)+'+',label:'Tickets sold'});
+    if(d.admitted)items.push({value:f(d.admitted),label:'People through the gate'});
+    if(d.photos)items.push({value:f(d.photos),label:'Photos shared by attendees'});
+    if(d.vendors)items.push({value:f(d.vendors),label:'Vendors on site'});
+    if(d.sponsors)items.push({value:f(d.sponsors),label:'Sponsors and partners'});
+    btn.disabled=false;
+    if(!items.length){toast('There is no event data to fill from yet.',true);return;}
+    var cur=getP(state.content,'pages.advertise.proof.items')||[];
+    if(cur.length&&!confirm('Replace the numbers already in this list?'))return;
+    setP(state.content,'pages.advertise.proof.items',items);markDirty();render();
+    toast('Filled from this event’s data. Edit anything, add video views or social reach by hand, then Publish changes.');
+  }).catch(function(e){btn.disabled=false;opsFail(e);});
+}
+
+/* vendor applications */
+var VSTAT={pending:'Waiting',approved:'Approved',rejected:'Rejected'};
+function loadVendors(){state.vendors=null;render();api('vendors-list').then(function(r){state.vendors=r;render();}).catch(opsFail);}
+function vendorsHtml(){
+  var d=state.vendors;if(!d)return '<div class="empty">Loading vendor applications…</div>';
+  if(d.ready===false)return '<div class="notice">'+esc(d.message||'Run supabase/ops-pack.sql in the Supabase SQL Editor first.')+'</div>';
+  var list=d.vendors||[],f=state.vFilter||'all';
+  var n=function(s){return list.filter(function(v){return v.status===s;}).length;};
+  var shown=f==='all'?list:list.filter(function(v){return v.status===f;});
+  var h='<div class="notice">Applications from the “Get Vendor Space” form on the homepage. Open one to approve or reject it. The applicant is emailed.</div>'+
+    '<div class="kpis"><div class="kpi"><b>'+list.length+'</b><span>Applications</span></div><div class="kpi"><b>'+n('pending')+'</b><span>Waiting for a decision</span></div><div class="kpi"><b>'+n('approved')+'</b><span>Approved</span></div><div class="kpi"><b>'+list.filter(function(v){return v.paid;}).length+'</b><span>Paid</span></div></div>'+
+    '<div class="toolbar"><select id="vFilter" style="max-width:200px" aria-label="Show applications"><option value="all">All applications</option>'+['pending','approved','rejected'].map(function(s){return '<option value="'+s+'"'+(f===s?' selected':'')+'>'+VSTAT[s]+'</option>';}).join('')+'</select><button class="btn btn-line sm" type="button" data-act="vendors-refresh">Refresh</button></div>';
+  if(!shown.length)return h+'<div class="empty">No applications here yet.</div>';
+  return h+'<div class="table-wrap"><table><thead><tr><th>When</th><th>Business</th><th>Contact</th><th>Stall</th><th>Status</th><th></th></tr></thead><tbody>'+shown.map(function(v){
+    var p=String(v.products||'');
+    return '<tr><td>'+esc(timeShort(v.created_at))+'</td><td><b>'+esc(v.business)+'</b><div class="small">'+esc(p.slice(0,90))+(p.length>90?'…':'')+'</div></td><td>'+esc(v.contact_name)+'<div class="small">'+esc(v.email)+' · '+esc(v.phone)+'</div></td><td>'+esc(v.package||'—')+'</td><td>'+pill(VSTAT[v.status]||v.status,v.status==='approved'?'ok':v.status==='rejected'?'bad':'warn')+(v.paid?' '+pill('Paid','ok'):'')+'</td><td><button class="btn btn-line sm" type="button" data-act="vendor-open" data-id="'+esc(v.id)+'">Open</button></td></tr>';
+  }).join('')+'</tbody></table></div>';
+}
+function vendorById(id){return ((state.vendors&&state.vendors.vendors)||[]).filter(function(x){return String(x.id)===String(id);})[0];}
+function vendorOpen(id){
+  var v=vendorById(id);if(!v)return;var i=esc(v.id);
+  openModal('<div class="item-head"><h3>'+esc(v.business)+'</h3><button type="button" class="btn btn-ghost sm" data-act="mclose">Close</button></div>'+
+    '<dl class="kv"><dt>Contact</dt><dd>'+esc(v.contact_name)+'</dd><dt>Email</dt><dd><a href="mailto:'+esc(v.email)+'">'+esc(v.email)+'</a></dd><dt>Phone</dt><dd><a href="tel:'+esc(v.phone)+'">'+esc(v.phone)+'</a></dd><dt>Stall</dt><dd>'+esc(v.package||'Not chosen')+'</dd><dt>Will sell</dt><dd style="white-space:pre-wrap">'+esc(v.products)+'</dd>'+
+    (v.instagram||v.website?'<dt>Links</dt><dd>'+esc(v.instagram||v.website)+'</dd>':'')+(v.needs?'<dt>Needs</dt><dd style="white-space:pre-wrap">'+esc(v.needs)+'</dd>':'')+
+    '<dt>Applied</dt><dd>'+esc(timeShort(v.created_at))+'</dd><dt>Status</dt><dd>'+esc(VSTAT[v.status]||v.status)+(v.decided_by?' · '+esc(v.decided_by):'')+'</dd></dl>'+
+    '<div class="field"><label for="vMsg">Message to include in the email (optional)</label><textarea id="vMsg" rows="3" placeholder="For example how to pay, and where to send the receipt"></textarea></div>'+
+    '<div class="row"><button class="btn btn-red" type="button" data-act="vendor-set" data-id="'+i+'" data-status="approved">Approve and email</button><button class="btn btn-line" type="button" data-act="vendor-set" data-id="'+i+'" data-status="rejected">Reject and email</button>'+(v.status!=='pending'?'<button class="btn btn-ghost sm" type="button" data-act="vendor-set" data-id="'+i+'" data-status="pending">Back to waiting</button>':'')+'</div>'+
+    '<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><label class="switch"><input type="checkbox" id="vPaid"'+(v.paid?' checked':'')+'> Paid</label><input type="number" id="vAmt" min="0" step="1" placeholder="Amount ₦" value="'+esc(v.amount_paid==null?'':v.amount_paid)+'" style="max-width:150px"></div>'+
+    '<div class="field"><label for="vNotes">Private notes (not emailed)</label><textarea id="vNotes" rows="2">'+esc(v.notes||'')+'</textarea></div>'+
+    '<div class="row"><button class="btn btn-line" type="button" data-act="vendor-save" data-id="'+i+'">Save payment and notes</button>'+(state.role==='owner'?'<button class="btn btn-ghost sm danger" type="button" data-act="vendor-del" data-id="'+i+'">Delete</button>':'')+'</div>');
+}
+function vendorApply(id,body,okText){
+  api('vendor-update',{body:Object.assign({id:Number(id)},body)}).then(function(r){
+    var list=state.vendors.vendors;for(var i=0;i<list.length;i++){if(String(list[i].id)===String(id)&&r.vendor)list[i]=r.vendor;}
+    closeModal();render();toast(okText+(body.status&&r.emailed?' · email sent ✓':''));
+  }).catch(opsFail);
+}
+
+/* pre-event checklist */
+var CK_STATUS=[['todo','To do'],['doing','In progress'],['done','Done']];
+function loadChecklist(){state.checklist=null;render();api('checklist-list').then(function(r){state.checklist=r;render();}).catch(opsFail);}
+function ckById(id){return ((state.checklist&&state.checklist.tasks)||[]).filter(function(x){return String(x.id)===String(id);})[0];}
+function ckSaveBody(t){return {id:t.id,area:t.area,title:t.title,owner:t.owner||'',due_date:t.due_date||'',status:t.status,notes:t.notes||''};}
+function ckSend(t,okMsg){
+  return api('checklist-save',{body:ckSaveBody(t)}).then(function(r){
+    var list=state.checklist.tasks,found=false;
+    for(var i=0;i<list.length;i++){if(String(list[i].id)===String(t.id)){list[i]=r.task||t;found=true;}}
+    if(!found&&r.task)list.push(r.task);
+    render();if(okMsg)toast(okMsg);
+  }).catch(opsFail);
+}
+function checklistHtml(){
+  var d=state.checklist;if(!d)return '<div class="empty">Loading checklist…</div>';
+  if(d.ready===false)return '<div class="notice">'+esc(d.message||'Run supabase/ops-pack.sql in the Supabase SQL Editor first.')+'</div>';
+  var tasks=d.tasks||[],today=localDate(),inWeek=new Date(Date.now()+7*86400000),wk=inWeek.getFullYear()+'-'+String(inWeek.getMonth()+1).padStart(2,'0')+'-'+String(inWeek.getDate()).padStart(2,'0');
+  var done=tasks.filter(function(t){return t.status==='done';}).length;
+  var open=tasks.filter(function(t){return t.status!=='done';});
+  var overdue=open.filter(function(t){return t.due_date&&t.due_date<today;}).length;
+  var soon=open.filter(function(t){return t.due_date&&t.due_date>=today&&t.due_date<=wk;}).length;
+  var areas=[],owners=[];tasks.forEach(function(t){if(areas.indexOf(t.area)<0)areas.push(t.area);if(t.owner&&owners.indexOf(t.owner)<0)owners.push(t.owner);});
+  ((state.team&&state.team.members)||[]).forEach(function(m){if(m&&m.name&&owners.indexOf(m.name)<0)owners.push(m.name);});
+  var h='<div class="kpis"><div class="kpi"><b>'+done+' / '+tasks.length+'</b><span>Tasks done</span></div><div class="kpi"><b style="'+(overdue?'color:var(--red)':'color:var(--ok)')+'">'+overdue+'</b><span>Overdue</span></div><div class="kpi"><b>'+soon+'</b><span>Due in the next 7 days</span></div></div>';
+  h+='<section class="card"><h3>Add a task</h3><div class="grid two"><div class="field"><label for="ckTitle">What needs doing</label><input id="ckTitle" maxlength="200" placeholder="e.g. Confirm generator hire"></div><div class="field"><label for="ckArea">Area</label><input id="ckArea" list="ckAreas" maxlength="60" placeholder="e.g. Sound, stage &amp; tech"></div><div class="field"><label for="ckOwner">Owner</label><input id="ckOwner" list="ckOwners" maxlength="80" placeholder="Who is responsible"></div><div class="field"><label for="ckDue">Due date</label><input id="ckDue" type="date"></div></div>'+
+    '<datalist id="ckAreas">'+areas.map(function(a){return '<option value="'+esc(a)+'">';}).join('')+'</datalist><datalist id="ckOwners">'+owners.map(function(a){return '<option value="'+esc(a)+'">';}).join('')+'</datalist>'+
+    '<div class="row"><button class="btn btn-red" type="button" data-act="ck-add">Add task</button>'+(state.role==='owner'?'<button class="btn btn-line sm" type="button" data-act="ck-seed">Add the starter checklist</button>'+(state.events&&state.events.events&&state.events.events.length>1?'<button class="btn btn-line sm" type="button" data-act="ck-copy">Copy from an earlier event</button>':''):'')+'</div></section>';
+  if(!tasks.length)return h+'<div class="empty">No tasks yet. Add one above'+(state.role==='owner'?', or start from the starter checklist (venue, sound, security, medics, gate, vendors and more).':'.')+'</div>';
+  areas.forEach(function(area){
+    var rows=tasks.filter(function(t){return t.area===area;}),dn=rows.filter(function(t){return t.status==='done';}).length;
+    h+='<section class="card"><h3>'+esc(area)+' <span class="small" style="font-weight:700">'+dn+' / '+rows.length+' done</span></h3>'+rows.map(function(t){
+      var late=t.status!=='done'&&t.due_date&&t.due_date<today,id=esc(t.id);
+      return '<div class="ckrow'+(t.status==='done'?' done':'')+'"><input type="checkbox" aria-label="Done" data-ck="'+id+'" data-ckf="done"'+(t.status==='done'?' checked':'')+'><div class="cktitle"><b>'+esc(t.title)+'</b>'+(late?' '+pill('Overdue since '+shortDay(t.due_date),'bad'):'')+(t.notes?'<div class="small">'+esc(t.notes)+'</div>':'')+'</div>'+
+        '<input type="text" list="ckOwners" placeholder="Owner" aria-label="Owner" data-ck="'+id+'" data-ckf="owner" value="'+esc(t.owner||'')+'"><input type="date" aria-label="Due date" data-ck="'+id+'" data-ckf="due" value="'+esc(t.due_date||'')+'">'+
+        '<select aria-label="Status" data-ck="'+id+'" data-ckf="status">'+CK_STATUS.map(function(s){return '<option value="'+s[0]+'"'+(t.status===s[0]?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select><button class="btn btn-ghost sm" type="button" data-act="ck-edit" data-id="'+id+'">Edit</button></div>';
+    }).join('')+'</section>';
+  });
+  return h;
+}
+function ckChange(el){
+  var t=ckById(el.dataset.ck);if(!t)return;var f=el.dataset.ckf;
+  if(f==='done')t.status=el.checked?'done':'todo';
+  else if(f==='status')t.status=el.value;
+  else if(f==='owner')t.owner=el.value.trim();
+  else if(f==='due')t.due_date=el.value||null;
+  ckSend(t);
+}
+function ckAdd(btn){
+  var title=($('#ckTitle').value||'').trim();if(title.length<2){toast('Give the task a title.',true);return;}
+  btn.disabled=true;
+  api('checklist-save',{body:{area:($('#ckArea').value||'').trim()||'General',title:title,owner:($('#ckOwner').value||'').trim(),due_date:$('#ckDue').value||'',status:'todo'}}).then(function(r){
+    if(r.task)state.checklist.tasks.push(r.task);render();toast('Task added ✓');
+  }).catch(function(e){btn.disabled=false;opsFail(e);});
+}
+function ckEdit(id){
+  var t=ckById(id);if(!t)return;
+  openModal('<div class="item-head"><h3>Edit task</h3><button type="button" class="btn btn-ghost sm" data-act="mclose">Close</button></div>'+
+    '<div class="field"><label for="ceTitle">Task</label><input id="ceTitle" maxlength="200" value="'+esc(t.title)+'"></div><div class="field"><label for="ceArea">Area</label><input id="ceArea" maxlength="60" value="'+esc(t.area)+'"></div>'+
+    '<div class="field"><label for="ceNotes">Notes</label><textarea id="ceNotes" rows="3" maxlength="1000">'+esc(t.notes||'')+'</textarea></div>'+
+    '<div class="row"><button class="btn btn-red" type="button" data-act="ck-save" data-id="'+esc(t.id)+'">Save</button>'+(state.role==='owner'?'<button class="btn btn-ghost sm danger" type="button" data-act="ck-del" data-id="'+esc(t.id)+'">Delete task</button>':'')+'</div>');
+}
+function ckCopyOpen(){
+  var cur=state.event||(state.events&&state.events.current?state.events.current.id:'');
+  var opts=((state.events&&state.events.events)||[]).filter(function(e){return e.id!==cur;}).map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+'</option>';}).join('');
+  openModal('<div class="item-head"><h3>Copy checklist</h3><button type="button" class="btn btn-ghost sm" data-act="mclose">Close</button></div><p class="help">Copies every task from the event you choose into the event you are viewing. Everything starts as “To do” with no due dates, so you can set new ones.</p><div class="field"><label for="ckFrom">Copy from</label><select id="ckFrom">'+opts+'</select></div><div class="row"><button class="btn btn-red" type="button" data-act="ck-copy-go">Copy tasks</button></div>');
+}
+
+/* ticket transfers, refunds and the change log (main admin) */
+function transferOpen(ref){
+  var r=findSale(ref);if(!r)return;
+  openModal('<div class="item-head"><h3>Transfer ticket</h3><button type="button" class="btn btn-ghost sm" data-act="mclose">Close</button></div><p class="help">Moves this ticket from <b>'+esc(r.name||'the buyer')+'</b> to someone else. The new holder gets a fresh QR code by email, and the old QR code stops working. The reference and ticket number stay the same.</p>'+
+    '<div class="field"><label for="trName">New holder’s name</label><input id="trName" maxlength="80" autocomplete="off"></div><div class="field"><label for="trEmail">New holder’s email</label><input id="trEmail" type="email" maxlength="120" autocomplete="off"></div><div class="field"><label for="trPhone">Phone (optional)</label><input id="trPhone" type="tel" maxlength="40" autocomplete="off"></div><div class="field"><label for="trReason">Reason (optional, kept in the log)</label><input id="trReason" maxlength="300" placeholder="e.g. Buyer cannot attend, gave it to a friend"></div>'+
+    (r.email?'<label class="switch" style="margin:6px 0 12px"><input type="checkbox" id="trNotify" checked> Tell '+esc(r.email)+' by email</label>':'')+
+    '<div class="row"><button class="btn btn-red" type="button" data-act="transfer-go" data-ref="'+esc(ref)+'">Transfer ticket</button></div><p class="msg" id="trMsg"></p>');
+}
+function transferGo(ref,btn){
+  var body={reference:ref,name:$('#trName').value,email:$('#trEmail').value,phone:$('#trPhone').value,reason:$('#trReason').value,notifyOld:$('#trNotify')?$('#trNotify').checked:false};
+  btn.disabled=true;btn.textContent='Transferring…';
+  api('ticket-transfer',{body:body}).then(function(res){
+    updateSale(res.sale);closeModal();refreshSalesView();
+    toast(res.emailSent?'Transferred. The new ticket was emailed to '+body.email+' ✓':'Transferred, but the email failed ('+res.emailError+'). Open the ticket and use “Resend ticket”.',!res.emailSent);
+  }).catch(function(e){btn.disabled=false;btn.textContent='Transfer ticket';var m=$('#trMsg');if(m){m.className='msg err';m.textContent=e.message||'Could not transfer.';}if(e.status===401)showLogin();});
+}
+function refundOpen(ref){
+  var r=findSale(ref);if(!r)return;
+  openModal('<div class="item-head"><h3>Refund ticket</h3><button type="button" class="btn btn-ghost sm" data-act="mclose">Close</button></div><div class="banner warn">This site does not send money. Pay the refund back on Paystack (Transactions, open the payment, Refund). This records it, blocks the ticket at the gate and frees its place.</div>'+
+    '<div class="field"><label for="rfAmount">Amount refunded (₦)</label><input id="rfAmount" type="number" min="0" step="1" value="'+esc(r.amount||0)+'"></div><div class="field"><label for="rfReason">Reason</label><input id="rfReason" maxlength="300" placeholder="e.g. Duplicate payment, event change"></div>'+
+    (r.email?'<label class="switch" style="margin:6px 0 12px"><input type="checkbox" id="rfNotify" checked> Email '+esc(r.email)+' that the ticket was refunded</label>':'')+
+    '<div class="row"><button class="btn btn-red" type="button" data-act="refund-go" data-ref="'+esc(ref)+'">Mark as refunded</button></div><p class="msg" id="rfMsg"></p>');
+}
+function refundGo(ref,btn){
+  btn.disabled=true;btn.textContent='Saving…';
+  api('ticket-refund',{body:{reference:ref,amount:$('#rfAmount').value,reason:$('#rfReason').value,notify:$('#rfNotify')?$('#rfNotify').checked:false}}).then(function(res){
+    updateSale(res.sale);closeModal();refreshSalesView();toast('Marked as refunded ✓');
+  }).catch(function(e){btn.disabled=false;btn.textContent='Mark as refunded';var m=$('#rfMsg');if(m){m.className='msg err';m.textContent=e.message||'Could not save.';}if(e.status===401)showLogin();});
+}
+function refundUndo(ref){
+  if(!confirm('Undo this refund? The ticket becomes valid again and takes its place back.'))return;
+  api('ticket-refund',{body:{reference:ref,undo:true}}).then(function(res){updateSale(res.sale);closeModal();refreshSalesView();toast('Refund undone');}).catch(opsFail);
+}
+function changesOpen(ref){
+  openModal('<div class="item-head"><h3>'+(ref?'Changes to this ticket':'Ticket changes')+'</h3><button type="button" class="btn btn-ghost sm" data-act="mclose">Close</button></div><div id="chgBody"><div class="empty">Loading…</div></div>');
+  api('ticket-changes'+(ref?'&reference='+encodeURIComponent(ref):'')).then(function(d){
+    var b=$('#chgBody');if(!b)return;
+    if(d.ready===false){b.innerHTML='<div class="notice">Run supabase/ops-pack.sql in the Supabase SQL Editor to start the log.</div>';return;}
+    var list=d.changes||[];
+    if(!list.length){b.innerHTML='<div class="empty">No transfers or refunds yet.</div>';return;}
+    b.innerHTML='<div class="table-wrap"><table><thead><tr><th>When</th><th>What</th><th>Ticket</th><th>Details</th><th>By</th></tr></thead><tbody>'+list.map(function(c){
+      var what=c.kind==='transfer'?'Transfer':c.kind==='refund'?'Refund':'Refund undone';
+      var det=c.kind==='transfer'?esc(c.from_name||'?')+' → '+esc(c.to_name||'?')+'<div class="small">'+esc(c.to_email||'')+'</div>':(c.amount!=null?naira(c.amount):'');
+      return '<tr><td>'+esc(timeShort(c.created_at))+'</td><td>'+esc(what)+'</td><td class="small">'+esc(c.reference)+'</td><td>'+det+(c.reason?'<div class="small">'+esc(c.reason)+'</div>':'')+'</td><td>'+esc(c.by_name||'')+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+  }).catch(function(e){var b=$('#chgBody');if(b)b.innerHTML='<div class="notice">'+esc(e.message||'Could not load.')+'</div>';});
+}
+
 /* ---------- events: switch the whole dashboard between events ---------- */
 function loadEvents(){
   return api('events').then(function(d){
@@ -695,7 +886,7 @@ function renderEventSel(){
 }
 function loadSection(id){
   state.sales=null;state.reports=null;state.funnel=null;state.feedback=null;state.photos=null;state.coupons=null;
-  if(id==='sales')loadSales();else if(id==='coupons')loadCoupons();else if(id==='reports')loadReports();else if(id==='feedback')loadFeedback();else if(id==='photos')loadPhotos();else if(id==='announce')loadAnnounce();else render();
+  if(id==='sales')loadSales();else if(id==='coupons')loadCoupons();else if(id==='reports')loadReports();else if(id==='feedback')loadFeedback();else if(id==='photos')loadPhotos();else if(id==='announce')loadAnnounce();else if(id==='vendors')loadVendors();else if(id==='checklist')loadChecklist();else render();
 }
 (function(){var sel=$('#eventSel');if(sel)sel.addEventListener('change',function(){
   var cur=state.events&&state.events.current?state.events.current.id:'';
@@ -860,6 +1051,7 @@ function blockHtml(b){
   var h='<section class="card"><h3>'+esc(b.title||'')+'</h3>'+(b.help?'<p class="help">'+esc(b.help)+'</p>':'');
   if(b.fields)h+='<div class="grid '+(b.cols===3?'three':'two')+'">'+b.fields.map(function(f){return fieldHtml(f,getP(state.content,f.path),f.path);}).join('')+'</div>';
   if(b.list)h+=listHtml(b);
+  if(b.button)h+='<div class="row" style="margin-top:12px"><button class="btn btn-line sm" type="button" data-act="'+esc(b.button.act)+'">'+esc(b.button.label)+'</button></div>';
   return h+'</section>';
 }
 
@@ -894,6 +1086,9 @@ var ROLE_SECTIONS={
   content:SECTIONS.filter(function(s){return !s.custom;}).map(function(s){return s.id;}).concat(['photos']),
   merch:['merch'],communications:['announce','feedback','leads'],insights:['reports','feedback']
 };
+/* the vendor list is for communications; everyone except gate volunteers can use the checklist */
+ROLE_SECTIONS.communications.push('vendors');
+['sales','tickets','content','merch','communications','insights'].forEach(function(r){ROLE_SECTIONS[r].push('checklist');});
 function visibleSections(){
   if(state.role==='owner')return SECTIONS;
   var ids=ROLE_SECTIONS[state.role]||['sales'];
@@ -929,6 +1124,7 @@ function saleMatches(r,q){
   return false;
 }
 function admitBadge(r){
+  if(r.refunded_at)return '<span class="badge" style="background:#fde8e6;color:#b8231b">Refunded</span>';
   var a=saleAdmitted(r),t=saleTotal(r),st=saleStatus(r);
   if(st==='full')return '<span class="badge used">Used · '+a+'/'+t+'</span>';
   if(st==='part')return '<span class="badge part">Partly · '+a+'/'+t+'</span>';
@@ -936,7 +1132,9 @@ function admitBadge(r){
 }
 function salesTopHtml(){
   var rows=state.sales.sales||[],total=0,qty=0,orders=0,free=0,people=0,inside=0,notSent=0,by={},financial=Boolean(state.sales.financial);
+  var refundedN=0;
   rows.forEach(function(r){
+    if(r.refunded_at){refundedN++;return;}   /* a refunded ticket is not counted */
     var isFree=r.source==='complimentary';
     total+=Number(r.amount||0);people+=saleTotal(r);inside+=saleAdmitted(r);
     if(r.email&&!r.email_sent)notSent++;
@@ -949,7 +1147,7 @@ function salesTopHtml(){
     '<div class="kpi"><b'+(cap&&people>cap?' style="color:var(--red)"':'')+'>'+people+(cap?' / '+cap:'')+'</b><span>People covered'+(cap?' (capacity)':'')+'</span></div>'+
     '<div class="kpi"><b style="color:var(--ok)">'+inside+' / '+people+'</b><span>Checked in at the gate</span></div><div class="kpi"><b>'+orders+'</b><span>Paid orders</span></div>'+
     (financial?'<div class="kpi"><b>'+naira(total)+'</b><span>Total paid</span></div>':'')+
-    '<div class="kpi"><b style="'+(notSent?'':'color:var(--ok)')+'">'+notSent+'</b><span>Emails not sent</span></div></div>';
+    '<div class="kpi"><b style="'+(notSent?'':'color:var(--ok)')+'">'+notSent+'</b><span>Emails not sent</span></div>'+(refundedN?'<div class="kpi"><b>'+refundedN+'</b><span>Refunded (not counted)</span></div>':'')+'</div>';
   var bk=Object.keys(by);
   if(bk.length)h+='<section class="card"><h3>By ticket type</h3><div class="grid two">'+bk.map(function(k){return '<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>'+esc(k)+'</span><b>'+by[k]+'</b></div>';}).join('')+'</div></section>';
   return h;
@@ -963,7 +1161,7 @@ function salesHtml(){
   h+='<div id="salesTop">'+salesTopHtml()+'</div>';
   h+='<div class="toolbar"><input type="search" id="salesSearch" placeholder="Search name, phone, reference or ticket no."'+(canCheckin()?' autocomplete="off"':'')+'>'+
     '<select id="salesFilter" style="max-width:210px" aria-label="Filter by check-in"><option value="all">Everyone</option><option value="none">Not yet checked in</option><option value="part">Partly checked in</option><option value="full">Fully used</option></select>'+
-    '<button class="btn btn-line sm" type="button" id="salesRefresh">Refresh</button>'+(canCheckin()?'<button class="btn btn-red sm" type="button" data-act="scan-open"><span data-gt-icon="camera"></span> Scan ticket</button> <span class="help" id="gateSaved" style="align-self:center">'+gateSavedText()+'</span>':'')+(state.role==='owner'?'<button class="btn btn-ink sm" type="button" data-act="comp-open">+ Free ticket</button><button class="btn btn-ink sm" type="button" id="salesCsv">Download CSV</button><button class="btn btn-red sm" type="button" data-act="rc-open">Check against Paystack</button>':'')+'</div>';
+    '<button class="btn btn-line sm" type="button" id="salesRefresh">Refresh</button>'+(state.role==='owner'?'<button class="btn btn-line sm" type="button" data-act="changes-open">Ticket changes</button>':'')+(canCheckin()?'<button class="btn btn-red sm" type="button" data-act="scan-open"><span data-gt-icon="camera"></span> Scan ticket</button> <span class="help" id="gateSaved" style="align-self:center">'+gateSavedText()+'</span>':'')+(state.role==='owner'?'<button class="btn btn-ink sm" type="button" data-act="comp-open">+ Free ticket</button><button class="btn btn-ink sm" type="button" id="salesCsv">Download CSV</button><button class="btn btn-red sm" type="button" data-act="rc-open">Check against Paystack</button>':'')+'</div>';
   if(canCheckin())h+='<p class="help" style="margin:-4px 0 12px;font-size:13px;color:var(--muted)">At the gate: type or paste the buyer’s reference or ticket number, press Enter, then admit them. A ticket that is already used cannot be admitted again.</p>';
   h+='<div class="table-wrap"><table><thead><tr><th>Gate</th><th>Date</th><th>Name</th><th>Phone</th><th>Ticket</th><th>Qty</th><th>People</th><th>Ticket no.</th>'+(d.financial?'<th>Paid</th>':'')+'<th>Email</th><th>Contact</th></tr></thead><tbody id="salesBody"></tbody></table></div>';
   return h;
@@ -974,7 +1172,7 @@ function salesRows(q){
   if(!rows.length)return '<tr><td colspan="'+(financial?11:10)+'"><div class="empty">'+((q||f!=='all')?'Nobody matches that.':'No tickets yet.')+'</div></td></tr>';
   return rows.map(function(r){
     var dt=new Date(r.paid_at||r.created_at),st=saleStatus(r);
-    var gate='<div style="white-space:nowrap">'+admitBadge(r)+(can?' <button type="button" class="btn sm '+(st==='full'?'btn-line':'btn-red')+'" data-act="gate" data-ref="'+esc(r.reference)+'">'+(st==='full'?'View':'Check in')+'</button>':'')+'</div>'+
+    var gate='<div style="white-space:nowrap">'+admitBadge(r)+(can?' <button type="button" class="btn sm '+(st==='full'||r.refunded_at?'btn-line':'btn-red')+'" data-act="gate" data-ref="'+esc(r.reference)+'">'+(st==='full'||r.refunded_at?'View':'Check in')+'</button>':'')+'</div>'+
       (r.checked_in_at?'<div class="small">'+esc(timeShort(r.checked_in_at))+(r.checked_in_by?' · '+esc(r.checked_in_by):'')+'</div>':'');
     return '<tr'+(st==='full'?' class="row-used"':'')+'><td>'+gate+'</td><td>'+esc(isNaN(dt)?'':dt.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.phone)+'</td><td>'+esc(r.ticket_label||r.ticket_type)+(r.source==='complimentary'?' <span class="badge part">Free</span>':'')+'</td><td>'+esc(r.quantity||1)+'</td><td>'+saleTotal(r)+'</td><td><code>'+esc(r.ticket_number)+'</code></td>'+(financial?'<td>'+(r.source==='complimentary'?'Free':naira(r.amount))+'</td>':'')+'<td>'+(!r.email?'—':(r.email_sent?'<span class="badge ok">Sent</span>':'<span class="badge warn">Not sent</span>'))+'</td><td>'+esc(r.email)+'</td></tr>';
   }).join('');
@@ -1015,6 +1213,7 @@ function gateModal(ref,problem){
   var a=saleAdmitted(r),t=saleTotal(r),left=t-a,st=saleStatus(r),can=canCheckin(),er=esc(r.reference);
   var last=r.checked_in_at?' (last '+esc(timeShort(r.checked_in_at))+(r.checked_in_by?' by '+esc(r.checked_in_by):'')+')':'';
   var banner=problem?'<div class="banner bad">'+esc(problem)+'</div>':
+    r.refunded_at?'<div class="banner bad">REFUNDED'+(r.refund_reason?' ('+esc(r.refund_reason)+')':'')+' — do not admit this ticket.</div>':
     st==='full'?'<div class="banner bad">ALREADY USED — all '+t+' admitted'+last+'. Do not give out another tag.</div>':
     st==='part'?'<div class="banner warn">'+a+' of '+t+' already admitted'+last+'. '+left+' still to come in.</div>':
     '<div class="banner ok">Valid — nobody from this ticket has been admitted yet.</div>';
@@ -1022,13 +1221,14 @@ function gateModal(ref,problem){
     '<dl class="kv"><dt>Ticket</dt><dd>'+esc(r.ticket_label||r.ticket_type)+(Number(r.quantity)>1?' × '+esc(r.quantity):'')+'</dd>'+
     '<dt>People</dt><dd>'+t+' ('+a+' admitted)</dd><dt>Phone</dt><dd>'+esc(r.phone)+'</dd>'+
     '<dt>Ticket no.</dt><dd>'+esc(r.ticket_number)+'</dd><dt>Reference</dt><dd>'+er+'</dd></dl>';
-  if(can&&left>0){
+  if(can&&left>0&&!r.refunded_at){
     if(t>1)h+='<div class="row"><label for="gateCount" style="font-weight:800;font-size:13px">People coming in now</label><input type="number" id="gateCount" min="1" max="'+left+'" value="'+left+'"></div>';
     h+='<div class="row"><button class="btn btn-red" type="button" id="gateAdmit" data-act="admit" data-ref="'+er+'">Admit'+(t>1?'':' this person')+'</button><button class="btn btn-line" type="button" data-act="mclose">Close</button></div>';
   }else h+='<div class="row"><button class="btn btn-line" type="button" data-act="mclose">Close</button></div>';
   if(state.role==='owner'&&a>0)h+='<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><span style="font-size:13px;font-weight:700">Admitted by mistake?</span><input type="number" id="undoCount" min="1" max="'+a+'" value="1" aria-label="How many to remove"><button class="btn btn-ghost sm danger" type="button" data-act="undo" data-ref="'+er+'">Remove from admitted</button></div>';
   if(state.role==='owner'&&r.source==='complimentary'&&a===0)h+='<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><span style="font-size:13px;font-weight:700">Issued by mistake?</span><button class="btn btn-ghost sm danger" type="button" data-act="comp-delete" data-ref="'+er+'">Delete this free pass</button></div>';
   if(can)h+='<div class="row"><button class="btn btn-line sm" type="button" data-act="scan-open"><span data-gt-icon="camera"></span> Scan next ticket</button>'+(r.email?'<button class="btn btn-line sm" type="button" data-act="ticket-resend" data-ref="'+er+'"><span data-gt-icon="message"></span> Resend ticket to '+esc(r.email)+'</button>':'')+'</div>';
+  if(state.role==='owner')h+='<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><span style="font-size:13px;font-weight:700">Manage this ticket</span>'+(r.refunded_at?'<button class="btn btn-line sm" type="button" data-act="refund-undo" data-ref="'+er+'">Undo refund</button>':'<button class="btn btn-line sm" type="button" data-act="transfer-open" data-ref="'+er+'">Transfer to someone else</button><button class="btn btn-ghost sm danger" type="button" data-act="refund-open" data-ref="'+er+'">Refund…</button>')+'<button class="btn btn-ghost sm" type="button" data-act="changes-open" data-ref="'+er+'">Change log</button></div>';
   h+='<div class="row"><button class="btn btn-ghost sm" type="button" data-act="history" data-ref="'+er+'">Show history</button></div><ul class="hist" id="gateHistory"></ul>';
   openModal(h);
   var c=$('#gateCount');if(c){c.focus();c.select();}else{var b=$('#gateAdmit');if(b)b.focus();}
@@ -1890,6 +2090,8 @@ function render(){
   else if(sec.custom==='photos')h=photosHtml();
   else if(sec.custom==='merch')h=merchHtml();
   else if(sec.custom==='leads')h=leadsHtml();
+  else if(sec.custom==='vendors')h=vendorsHtml();
+  else if(sec.custom==='checklist')h=checklistHtml();
   else if(sec.custom==='team')h=teamHtml();
   else if(sec.custom==='announce')h=announceHtml();
   else if(sec.custom==='security')h=securityHtml();
@@ -1955,6 +2157,25 @@ function handleAct(t){
   if(a==='qr-send'){qrSend(t);return;}
   if(a==='qr-resume'){window.scrollTo(0,0);qrLoop(parseInt(t.dataset.id,10),parseInt(t.dataset.total,10)||0);return;}
   if(a==='ticket-resend'){ticketResend(ref,t);return;}
+  if(a==='proof-fill'){proofFill(t);return;}
+  if(a==='vendors-refresh'){loadVendors();return;}
+  if(a==='vendor-open'){vendorOpen(t.dataset.id);return;}
+  if(a==='vendor-set'){var vs=t.dataset.status,vm=($('#vMsg')||{}).value||'';vendorApply(t.dataset.id,{status:vs,message:vm,notify:true},vs==='approved'?'Approved':vs==='rejected'?'Rejected':'Moved back to waiting');return;}
+  if(a==='vendor-save'){vendorApply(t.dataset.id,{paid:$('#vPaid').checked,amount_paid:$('#vAmt').value,notes:$('#vNotes').value},'Saved ✓');return;}
+  if(a==='vendor-del'){if(!confirm('Delete this application for good?'))return;api('vendor-delete',{body:{id:Number(t.dataset.id)}}).then(function(){state.vendors.vendors=state.vendors.vendors.filter(function(x){return String(x.id)!==String(t.dataset.id);});closeModal();render();toast('Deleted');}).catch(opsFail);return;}
+  if(a==='ck-add'){ckAdd(t);return;}
+  if(a==='ck-seed'){if(!confirm('Add about 30 starter tasks (venue, sound, security, medics, gate, vendors, media, team, after the event)?'))return;t.disabled=true;api('checklist-seed',{body:{}}).then(function(r){toast('Added '+r.added+' tasks ✓');loadChecklist();}).catch(function(e){t.disabled=false;opsFail(e);});return;}
+  if(a==='ck-copy'){ckCopyOpen();return;}
+  if(a==='ck-copy-go'){api('checklist-copy',{body:{from:$('#ckFrom').value}}).then(function(r){closeModal();toast('Copied '+r.added+' tasks ✓');loadChecklist();}).catch(opsFail);return;}
+  if(a==='ck-edit'){ckEdit(t.dataset.id);return;}
+  if(a==='ck-save'){var ct=ckById(t.dataset.id);if(!ct)return;ct.title=$('#ceTitle').value.trim();ct.area=$('#ceArea').value.trim()||'General';ct.notes=$('#ceNotes').value.trim();if(ct.title.length<2){toast('Give the task a title.',true);return;}closeModal();ckSend(ct,'Saved ✓');return;}
+  if(a==='ck-del'){if(!confirm('Delete this task?'))return;api('checklist-delete',{body:{id:Number(t.dataset.id)}}).then(function(){state.checklist.tasks=state.checklist.tasks.filter(function(x){return String(x.id)!==String(t.dataset.id);});closeModal();render();toast('Deleted');}).catch(opsFail);return;}
+  if(a==='transfer-open'){transferOpen(ref);return;}
+  if(a==='transfer-go'){transferGo(ref,t);return;}
+  if(a==='refund-open'){refundOpen(ref);return;}
+  if(a==='refund-go'){refundGo(ref,t);return;}
+  if(a==='refund-undo'){refundUndo(ref);return;}
+  if(a==='changes-open'){changesOpen(ref||'');return;}
   if(a==='an-resume'){annLoop(parseInt(t.dataset.id,10),parseInt(t.dataset.total,10)||0);return;}
   if(a==='an-phones'){annPhones(t);return;}
   if(a==='an-copy'){var d=annDraftRead(),txt=String(d.body||'').replace(/\{name\}/gi,'there');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast('Message copied');});return;}
@@ -1990,7 +2211,7 @@ document.addEventListener('click',function(e){
   if(t.id==='menuBtn'){openNavDrawer();return;}
   if(t.id==='closeNavBtn'||t.id==='navBackdrop'){closeNavDrawer();return;}
   if(t.dataset.act){handleAct(t);return;}
-  if(t.dataset.sec){closeNavDrawer();state.section=t.dataset.sec;if(t.dataset.sec==='sales')loadSales();else if(t.dataset.sec==='coupons')loadCoupons();else if(t.dataset.sec==='merch')loadMerch();else if(t.dataset.sec==='reports')loadReports();else if(t.dataset.sec==='feedback')loadFeedback();else if(t.dataset.sec==='photos')loadPhotos();else if(t.dataset.sec==='leads')loadLeads();else if(t.dataset.sec==='team')loadTeam();else if(t.dataset.sec==='announce')loadAnnounce();else if(t.dataset.sec==='security')loadSecurity();else render();window.scrollTo(0,0);return;}
+  if(t.dataset.sec){closeNavDrawer();state.section=t.dataset.sec;if(t.dataset.sec==='sales')loadSales();else if(t.dataset.sec==='coupons')loadCoupons();else if(t.dataset.sec==='merch')loadMerch();else if(t.dataset.sec==='reports')loadReports();else if(t.dataset.sec==='feedback')loadFeedback();else if(t.dataset.sec==='photos')loadPhotos();else if(t.dataset.sec==='leads')loadLeads();else if(t.dataset.sec==='vendors')loadVendors();else if(t.dataset.sec==='checklist')loadChecklist();else if(t.dataset.sec==='team')loadTeam();else if(t.dataset.sec==='announce')loadAnnounce();else if(t.dataset.sec==='security')loadSecurity();else render();window.scrollTo(0,0);return;}
   if(t.dataset.add){
     var L=listSpec(t.dataset.add),arr=getP(state.content,t.dataset.add),item=L.strings?'':clone(L.blank);
     if(item&&typeof item==='object'&&'id' in item)item.id=newId();
@@ -2055,6 +2276,8 @@ document.addEventListener('input',function(e){
 document.addEventListener('change',function(e){
   var el=e.target;
   if(el.id==='salesFilter'){state.salesFilter=el.value;refreshSalesView();return;}
+  if(el.id==='vFilter'){state.vFilter=el.value;render();return;}
+  if(el.dataset&&el.dataset.ck!==undefined){ckChange(el);return;}
   if(el.id==='anAud'){annDraftRead();annPreviewRefresh();return;}
   if(el.id==='qrMode'){state.qr.mode=el.value;qrPreviewRefresh();return;}
   if(el.dataset.teamrole){

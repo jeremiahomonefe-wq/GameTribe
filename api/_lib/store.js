@@ -1,7 +1,7 @@
 import { DEFAULT_CONTENT } from './defaults.js';
 import { sb, supabaseConfigured, supabaseUrl } from './supabase.js';
 import { r2Configured, presignPut, r2Delete } from './r2.js';
-import { slugEvent, eventsReady, eventFilter, eventStamp, DEFAULT_EVENT_ID } from './edition.js';
+import { slugEvent, eventsReady, eventFilter, eventStamp, opsReady, DEFAULT_EVENT_ID } from './edition.js';
 
 export const MEDIA_BUCKET = 'site-media';
 
@@ -290,8 +290,10 @@ export async function getAvailability({ beforeId } = {}) {
     list.forEach((t) => { out.tickets[t.id] = { left: null, soldOut: false }; out.limited[t.id] = false; });
     return out;
   }
-  const filter = await eventFilter(await currentEventId());   /* capacity is counted for the current event only */
-  const sales = (await sb('/rest/v1/ticket_sales?select=reference,ticket_type,quantity,admits_total' + filter + '&limit=5000')) || [];
+  /* capacity is counted for the current event only, and a refunded ticket gives its place back */
+  const filter = await eventFilter(await currentEventId());
+  const saleFilter = filter + ((await opsReady()) ? '&refunded_at=is.null' : '');
+  const sales = (await sb('/rest/v1/ticket_sales?select=reference,ticket_type,quantity,admits_total' + saleFilter + '&limit=5000')) || [];
   let holds = [];
   try {
     holds = (await sb('/rest/v1/reservations?select=id,reference,ticket_type,quantity,people&expires_at=gte.' + encU(new Date().toISOString()) + filter + '&limit=2000')) || [];

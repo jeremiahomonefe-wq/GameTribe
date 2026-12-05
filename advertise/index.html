@@ -68,6 +68,13 @@
 .adv-card li{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;font-weight:700}
 .adv-card li:before{content:"✓";color:var(--red);font-weight:900}
 .adv-card .btn{min-height:46px;width:100%}
+.adv-results-sec{background:var(--ink);color:#fff}.adv-results-sec .sec-head p{color:rgba(255,255,255,.8)}
+.adv-results{display:grid;gap:14px;margin-top:30px;grid-template-columns:repeat(2,1fr)}
+.adv-res{padding:22px 16px;border-radius:20px;background:rgba(255,255,255,.07);border:1px solid rgba(251,182,20,.35);text-align:center}
+.adv-res strong{display:block;font-family:var(--display);font-size:clamp(30px,6vw,52px);line-height:1;color:var(--gold)}
+.adv-res span{display:block;margin-top:8px;font-weight:700;font-size:14px;color:rgba(255,255,255,.88)}
+.adv-res-cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:30px}
+@media(min-width:800px){.adv-results{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
 .adv-proof{display:grid;gap:14px;margin-top:30px;grid-template-columns:1fr}
 .adv-proof-item{padding:22px;border-radius:20px;background:var(--cream-dark)}
 .adv-proof-item strong{display:block;font-family:var(--display);text-transform:uppercase;font-size:20px;color:var(--red);margin-bottom:8px}
@@ -173,6 +180,14 @@
           <p class="adv-contact">Prefer to chat first? <a href="/contact">Contact the team</a>.</p>
         </form>
       </div>
+    </div>
+  </section>
+
+  <section class="sec adv-results-sec" id="advResults" hidden>
+    <div class="wrap">
+      <div class="sec-head"><span class="adv-kicker" id="advResKicker">Last event in numbers</span><h2 class="display h2" id="advResTitle">What sponsors got</h2><p id="advResIntro"></p></div>
+      <div class="adv-results" id="advResGrid"></div>
+      <div class="adv-res-cta"><a class="btn btn-red" href="#enquiry" id="advResCta">Become a sponsor</a> <a class="btn btn-outline" href="#packages">See packages and prices</a></div>
     </div>
   </section>
 

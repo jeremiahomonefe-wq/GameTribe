@@ -1,6 +1,7 @@
 import { sb, supabaseConfigured } from './_lib/supabase.js';
 import { allow, clientIp, turnstileOn, verifyTurnstile } from './_lib/security.js';
-import { getContent } from './_lib/store.js';
+import { getContent, currentEvent, currentEventId } from './_lib/store.js';
+import { eventStamp } from './_lib/edition.js';
 
 const emailOk = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value || ''));
 const clean = (value, max) => String(value || '').trim().slice(0, max);
@@ -35,6 +36,44 @@ async function notifyLead({ brand, contactName, email, phone, packageInterest, b
   await Promise.all(jobs);
 }
 
+/* Vendor / exhibitor application (sent from the Partner page). Same endpoint as advertising briefs,
+   so the site stays within Vercel's function limit. */
+async function vendorApply(req, res, body) {
+  const business = clean(body.business, 120), contactName = clean(body.name, 80), email = clean(body.email, 120), phone = clean(body.phone, 40);
+  const pkg = clean(body.package, 120), products = clean(body.products, 1500), website = clean(body.website, 200), instagram = clean(body.instagram, 100), needs = clean(body.needs, 600);
+  if (business.length < 2 || contactName.length < 2 || !emailOk(email) || phone.replace(/\D/g, '').length < 7 || products.length < 10) {
+    return res.status(400).json({ message: 'Please add your business name, your name, email, phone and a short description of what you will sell.' });
+  }
+  const ip = clientIp(req);
+  if (!(await allow('vendor-apply', ip, 4, 15 * 60 * 1000))) return res.status(429).json({ message: 'Too many requests. Please try again shortly.' });
+  if (turnstileOn() && !(await verifyTurnstile(body.turnstile, ip))) return res.status(400).json({ message: 'Please complete the check and try again.' });
+  try {
+    await sb('/rest/v1/vendor_applications', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: await eventStamp({ business, contact_name: contactName, email, phone, package: pkg || null, products, website: website || null, instagram: instagram || null, needs: needs || null }, await currentEventId())
+    });
+  } catch (error) {
+    console.error('vendor application not saved:', error.message);
+    return res.status(503).json({ message: 'Vendor applications are not open yet. Please contact us directly.' });
+  }
+  /* emails never stop the application from being saved */
+  try {
+    if (process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL) {
+      let content = {};
+      try { content = await getContent({ cache: true }); } catch { /* use environment settings */ }
+      const page = (content.pages && content.pages.advertise) || {};
+      const team = page.enquiryEmail || (content.links && content.links.email) || process.env.CONTACT_TO_EMAIL || process.env.ALERT_EMAIL;
+      const ev = await currentEvent();
+      const jobs = [];
+      if (team) jobs.push(sendMail({ to: [team], reply_to: email, subject: 'New vendor application: ' + business, text: 'A new vendor application arrived.\n\nBusiness: ' + business + '\nContact: ' + contactName + '\nEmail: ' + email + '\nPhone: ' + phone + '\nPackage: ' + (pkg || 'Not chosen') + '\n\nWhat they sell:\n' + products + '\n\nOpen the admin dashboard (Vendor applications) to approve or reject it.' }));
+      jobs.push(sendMail({ to: [email], ...(team ? { reply_to: team } : {}), subject: 'We received your vendor application, ' + business, text: 'Hi ' + contactName.split(' ')[0] + ',\n\nThanks for applying to be a vendor at ' + ev.name + '. We have your application for ' + business + ' and will email you once it has been reviewed.\n\nGame Tribe' }));
+      await Promise.all(jobs);
+    }
+  } catch (error) { console.error('vendor emails failed:', error.message); }
+  return res.status(200).json({ ok: true, message: 'Thanks. Your application is in. We will email you once it has been reviewed.' });
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed.' });
@@ -42,6 +81,7 @@ export default async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   body = body || {};
+  if (body.kind === 'vendor') { if (body.hp) return res.status(200).json({ ok: true }); return vendorApply(req, res, body); }
   if (body.website) return res.status(200).json({ ok: true });
   const brand = clean(body.brand, 120), contactName = clean(body.name, 80), email = clean(body.email, 120), phone = clean(body.phone, 40), packageInterest = clean(body.package, 80);
   /* Extra details are kept inside the brief so no database change is needed. */

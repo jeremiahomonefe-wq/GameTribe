@@ -309,6 +309,14 @@
     var select=$('package');
     if(select){var cur=select.value;select.innerHTML='<option value="">Select a package</option>'+pk.map(function(x){return '<option value="'+esc(x.name)+'">'+esc(x.name)+(x.price?' — '+esc(x.price):'')+'</option>';}).join('')+'<option value="Something custom">Something custom</option>';if(cur)select.value=cur;}
     if(grid&&!grid.getAttribute('data-bound')){grid.setAttribute('data-bound','1');grid.addEventListener('click',function(e){var b=e.target.closest('[data-adv-pick]');if(!b)return;var item=pk[Number(b.getAttribute('data-adv-pick'))];if(select&&item)select.value=item.name;var f=$('enquiry');if(f)f.scrollIntoView({behavior:'smooth',block:'start'});var first=$('brand');if(first)setTimeout(function(){first.focus({preventScroll:true});},450);});}
+    var pr=p.proof||{},pitems=(pr.items||[]).filter(function(x){return x&&x.value&&x.label;}),prSec=$('advResults');
+    if(prSec){
+      if(pitems.length){
+        prSec.hidden=false;txt('advResKicker',pr.kicker);txt('advResTitle',pr.title);txt('advResIntro',pr.intro);
+        var prGrid=$('advResGrid');if(prGrid)prGrid.innerHTML=pitems.map(function(x){return '<div class="adv-res"><strong>'+esc(x.value)+'</strong><span>'+esc(x.label)+'</span></div>';}).join('');
+        var prCta=$('advResCta');if(prCta&&pr.cta)prCta.textContent=pr.cta;
+      }else prSec.hidden=true;
+    }
     var mom=$('advMoments');if(mom)mom.innerHTML=list(p.moments,DEF.moments).map(function(x){return '<article class="adv-proof-item"><strong>'+esc(x.title)+'</strong><p>'+esc(x.text)+'</p></article>';}).join('');
     var tick=$('advTicker');if(tick){var items=list(p.ticker,DEF.ticker).filter(Boolean);var one=items.map(function(t){return '<span>'+esc(t)+'</span>';}).join('');tick.innerHTML=one+one+one+one;}
     var req=$('advReq');if(req)req.innerHTML=list(p.requirements,DEF.requirements).map(function(x,i){return '<div class="adv-req-item"><span class="adv-req-ico">'+(i+1)+'</span><div><b>'+esc(x.title)+'</b><p>'+esc(x.text)+'</p></div></div>';}).join('');

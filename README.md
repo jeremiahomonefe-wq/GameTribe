@@ -243,3 +243,6 @@ Game Tribe branding, copy, media, code, and event materials are proprietary to G
 ## Running more than one event
 Each event's tickets, feedback, photos and waitlist are kept separate. One-time setup (run
 `supabase/event-separation.sql`) and how to start the next event are in [SETUP-EVENTS.md](SETUP-EVENTS.md).
+
+## Transfers, refunds, vendors, sponsor proof and the checklist
+Setup (`supabase/ops-pack.sql`) and how each feature works are in [SETUP-OPS.md](SETUP-OPS.md).

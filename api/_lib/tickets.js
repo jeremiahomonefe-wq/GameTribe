@@ -144,7 +144,7 @@ export function siteOrigin(req) {
   return host ? proto + '://' + host : '';
 }
 
-export const ticketLink = (origin, reference) => origin + '/ticket?t=' + encodeURIComponent(ticketToken(reference));
+export const ticketLink = (origin, reference, version = 0) => origin + '/ticket?t=' + encodeURIComponent(ticketToken(reference, version));
 
 const MAX_INLINE_QR = 5; /* more tickets than this in one email: the rest get a link only */
 
@@ -167,13 +167,13 @@ export async function sendTicketsEmail({ to, name, items, origin = '', subject, 
     const qty = Number(it.quantity) || 1;
     const admits = Number(it.admitsTotal) || 1;
     const order = qty > 1 ? qty + ' × ' + it.ticket.label : it.ticket.label;
-    const link = origin ? ticketLink(origin, it.reference) : '';
+    const link = origin ? ticketLink(origin, it.reference, it.version || 0) : '';
     let qrNote = '';
     if (i < MAX_INLINE_QR) {
       try {
         attachments.push({
           filename: 'ticket-qr-' + (i + 1) + '.png',
-          content: ticketQrPng(it.reference).toString('base64'),
+          content: ticketQrPng(it.reference, undefined, it.version || 0).toString('base64'),
           content_type: 'image/png',
           content_id: 'qr-' + (i + 1)
         });
@@ -280,6 +280,7 @@ export const itemFromSale = (sale) => ({
   ticketNumber: sale.ticket_number || '',
   ticket: { label: sale.ticket_label || sale.ticket_type || 'Game Tribe ticket' },
   reference: sale.reference,
+  version: Number(sale.transfer_count) || 0,
   quantity: Number(sale.quantity) || 1,
   admitsTotal: Number(sale.admits_total) || 1,
   complimentary: sale.source === 'complimentary' || Number(sale.amount) === 0

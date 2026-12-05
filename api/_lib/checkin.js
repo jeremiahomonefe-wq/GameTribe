@@ -43,6 +43,7 @@ export async function admit(reference, count, byName, byRole) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const sale = await getSale(reference);
     if (!sale) return { error: 'not_found' };
+    if (sale.refunded_at) return { error: 'refunded', sale };
     const total = Number(sale.admits_total) || 1;
     const current = Number(sale.admitted_count) || 0;
     if (current + count > total) return { error: 'too_many', sale };

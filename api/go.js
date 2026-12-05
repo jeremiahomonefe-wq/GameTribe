@@ -80,6 +80,10 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var
 .spot h1{font-family:var(--display);text-transform:uppercase;font-size:clamp(24px,5vw,34px);line-height:1.05;margin:14px 0 8px}
 .spot p{color:rgba(28,20,16,.7);margin:0 0 22px}
 .spot .host{display:inline-block;font-weight:800;background:var(--cream);border-radius:999px;padding:4px 12px;font-size:13px;margin-bottom:22px}
+.deal{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:10px 16px;background:var(--gold);color:var(--ink);font-weight:800;font-size:14px;text-align:center}
+.deal .code{background:var(--ink);color:var(--gold);border-radius:8px;padding:3px 10px;letter-spacing:.08em;font-size:13px}
+.dealbox{margin:0 0 22px;padding:14px 16px;border-radius:16px;background:var(--cream);border:2px dashed var(--gold);font-weight:800}
+.dealbox .code{display:inline-block;margin-top:8px;background:var(--ink);color:var(--gold);border-radius:8px;padding:4px 12px;letter-spacing:.08em}
 .spot .btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 @media(max-width:600px){.gobar .sp small{display:none}.gobar .btn.back{display:none}}
 </style>
@@ -92,6 +96,15 @@ function bar(item, host, url) {
   <a class="btn btn-light back" href="/">← Back to Game Tribe</a>
   <a class="btn btn-yellow" href="${esc(url)}" target="_blank" rel="noopener">Open ${esc(host)} ↗</a>
 </div>`;
+}
+
+/* An optional "deal for attendees" the sponsor offers (set in the dashboard on the logo). */
+function dealHtml(item, box) {
+  const deal = String(item.deal || '').trim().slice(0, 200);
+  const code = String(item.dealCode || '').trim().slice(0, 40);
+  if (!deal && !code) return '';
+  if (box) return `<div class="dealbox">🎁 ${deal ? esc(deal) : 'Attendee deal'}${code ? `<br><span class="code">${esc(code)}</span>` : ''}</div>`;
+  return `<div class="deal"><span>🎁 Game Tribe attendee deal${deal ? ': ' + esc(deal) : ''}</span>${code ? `<span class="code">${esc(code)}</span>` : ''}</div>`;
 }
 
 function notFound(res) {
@@ -131,6 +144,7 @@ export default async function handler(req, res) {
   if (embed) {
     return res.send(BASE_HEAD(name + ' · Game Tribe') + `<body>
 ${bar(item, wanted, url)}
+${dealHtml(item, false)}
 <iframe class="frame" src="${esc(url)}" title="${esc(name)}" referrerpolicy="no-referrer-when-downgrade"
   sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"></iframe>
 </body></html>`);
@@ -145,6 +159,7 @@ ${bar(item, wanted, url)}
   <h1>${esc(name)}</h1>
   <span class="host">${esc(wanted)}</span>
   <p>You’re about to visit one of the brands behind Game Tribe Fest.</p>
+  ${dealHtml(item, true)}
   <div class="btns">
     <a class="btn btn-red" href="${esc(url)}" target="_blank" rel="noopener">Visit ${esc(wanted)} ↗</a>
     <a class="btn btn-outline" href="/">Back to Game Tribe</a>

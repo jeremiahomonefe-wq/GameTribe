@@ -34,6 +34,23 @@ export async function eventsReady() {
   return probe.ok;
 }
 
+let opsProbe = { ok: null, at: 0 };
+
+/* Have the refund / transfer columns and tables from supabase/ops-pack.sql been created? */
+export async function opsReady() {
+  const now = Date.now();
+  if (opsProbe.ok === true) return true;
+  if (opsProbe.ok === false && now - opsProbe.at < 30000) return false;
+  try {
+    await sb('/rest/v1/ticket_sales?select=refunded_at,transfer_count&limit=1');
+    await sb('/rest/v1/ticket_changes?select=id&limit=1');
+    opsProbe = { ok: true, at: now };
+  } catch {
+    opsProbe = { ok: false, at: now };
+  }
+  return opsProbe.ok;
+}
+
 /* "&event_id=eq.xyz" to add to a database query, or '' for "all events" / not set up yet. */
 export async function eventFilter(id) {
   if (!id || id === 'all') return '';

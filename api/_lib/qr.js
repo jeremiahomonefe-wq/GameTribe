@@ -19,10 +19,33 @@ function secret() {
     .digest();
 }
 
-const macFor = (reference) =>
-  crypto.createHmac('sha256', secret()).update('gt-ticket|' + reference).digest('base64url').slice(0, 16);
+/* version 0 is the original ticket; each transfer to a new person raises it, which retires the old QR code. */
+const macFor = (reference, version = 0) =>
+  crypto.createHmac('sha256', secret()).update('gt-ticket|' + reference + (version > 0 ? '|v' + version : '')).digest('base64url').slice(0, 16);
 
-export const ticketToken = (reference) => reference + '.' + macFor(reference);
+export const ticketToken = (reference, version = 0) => reference + '.' + macFor(reference, version);
+
+/* Split a token into reference and signature WITHOUT checking the signature (check it with macMatches once the sale is loaded). */
+export function splitToken(token) {
+  const s = String(token || '').trim();
+  const i = s.lastIndexOf('.');
+  if (i < 3) return null;
+  const reference = s.slice(0, i);
+  const mac = s.slice(i + 1);
+  if (!REF.test(reference) || mac.length !== 16) return null;
+  return { reference, mac };
+}
+
+export function macMatches(reference, mac, version = 0) {
+  const want = Buffer.from(macFor(reference, version));
+  const got = Buffer.from(String(mac || ''));
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+
+export function parsePayload(text) {
+  const s = String(text || '').trim();
+  return s.startsWith('GTK1:') ? splitToken(s.slice(5)) : null;
+}
 
 /* token -> reference, or null if it is not a genuine token */
 export function referenceFromToken(token) {
@@ -37,7 +60,7 @@ export function referenceFromToken(token) {
   return want.length === got.length && crypto.timingSafeEqual(want, got) ? reference : null;
 }
 
-export const qrPayload = (reference) => 'GTK1:' + ticketToken(reference);
+export const qrPayload = (reference, version = 0) => 'GTK1:' + ticketToken(reference, version);
 
 export function referenceFromPayload(text) {
   const s = String(text || '').trim();
@@ -51,4 +74,4 @@ export function qrPng(text, scale = 8) {
   return modulesToPng((r, c) => qr.isDark(r, c), qr.getModuleCount(), scale, 4);
 }
 
-export const ticketQrPng = (reference, scale) => qrPng(qrPayload(reference), scale);
+export const ticketQrPng = (reference, scale, version = 0) => qrPng(qrPayload(reference, version), scale);

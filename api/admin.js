@@ -9,7 +9,7 @@ import * as gate from './_lib/checkin.js';
 import * as paystack from './_lib/paystack.js';
 import * as ann from './_lib/announce.js';
 import * as qrr from './_lib/qrresend.js';
-import { referenceFromPayload } from './_lib/qr.js';
+import { referenceFromPayload, parsePayload, macMatches } from './_lib/qr.js';
 import * as sec from './_lib/security.js';
 import * as totp from './_lib/totp.js';
 import { reportError, listErrors, runHealthChecks, checkOvercapacity } from './_lib/monitor.js';
@@ -21,7 +21,8 @@ import {
   getContent, saveContent, listSales, getTicketMap, recordSale, markQrSent, createSignedUpload, deleteMedia, MEDIA_BUCKET,
   currentEvent, currentEventId, listEvents
 } from './_lib/store.js';
-import { slugEvent, eventFilter, eventStamp } from './_lib/edition.js';
+import { slugEvent, eventFilter, eventStamp, opsReady } from './_lib/edition.js';
+import { sendMail, simpleMail } from './_lib/mail.js';
 import { r2Configured, r2Ping } from './_lib/r2.js';
 
 /*
@@ -34,13 +35,15 @@ const PERMS = {
   tickets: new Set(['me', 'sales', 'checkin', 'checkin-log', 'ticket-scan', 'ticket-resend']),
   sales: new Set(['me', 'sales', 'checkin-log', 'ticket-resend']),
   gate: new Set(['me', 'sales', 'checkin', 'checkin-log', 'ticket-scan']),
-  content: new Set(['me', 'content', 'save', 'sign-upload', 'photos-list', 'photo-review']),
+  content: new Set(['me', 'content', 'save', 'sign-upload', 'photos-list', 'photo-review', 'proof-numbers']),
   merch: new Set(['me', 'merch-products', 'merch-orders', 'merch-product-save', 'merch-product-disable', 'merch-order-status', 'merch-pickup-scan']),
-  communications: new Set(['me', 'announce-list', 'announce-preview', 'announce-test', 'announce-create', 'announce-send', 'waitlist-list', 'waitlist-remove', 'feedback-list', 'feedback-send', 'feedback-test']),
+  communications: new Set(['me', 'vendors-list', 'vendor-update', 'announce-list', 'announce-preview', 'announce-test', 'announce-create', 'announce-send', 'waitlist-list', 'waitlist-remove', 'feedback-list', 'feedback-send', 'feedback-test']),
   insights: new Set(['me', 'reports', 'funnel', 'feedback-list'])
 };
 /* Everyone who can see event data may ask which events exist (names and counts only). */
 for (const key of Object.keys(PERMS)) { if (PERMS[key]) PERMS[key].add('events'); }
+/* The team checklist: everyone except gate volunteers can see it and tick tasks off. */
+for (const key of ['tickets', 'sales', 'content', 'merch', 'communications', 'insights']) { PERMS[key].add('checklist-list'); PERMS[key].add('checklist-save'); }
 
 /* Which event a request is about: ?event=gtf-2026, or the current event when none is given. */
 async function pickEvent(req) {
@@ -503,6 +506,244 @@ export default async function handler(req, res) {
       return res.status(200).json({ ...signed, anonKey: process.env.SUPABASE_ANON_KEY || '' });
     }
 
+    /* ================= ops pack: ticket transfers and refunds, vendor applications, checklist ================= */
+    const OPS_MESSAGE = 'This needs one more database step. Run supabase/ops-pack.sql in the Supabase SQL Editor, then try again.';
+    const REF_OK = /^[\w.\-=]{3,100}$/;
+    const clip = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+    const NAIRA = (n) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
+
+    async function logTicketChange(sale, kind, extra) {
+      try {
+        await sb('/rest/v1/ticket_changes', {
+          method: 'POST',
+          headers: { Prefer: 'return=minimal' },
+          body: { event_id: sale.event_id || (await currentEventId()), reference: sale.reference, kind, by_name: who.name, by_role: role, ...extra }
+        });
+      } catch (e) { console.error('ticket_changes write failed (the change itself went through):', e.message); }
+    }
+
+    if (action === 'ticket-transfer') {
+      if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed.' });
+      if (!(await opsReady())) return res.status(503).json({ message: OPS_MESSAGE });
+      const b = await readBody(req);
+      const reference = String(b.reference || '');
+      if (!REF_OK.test(reference)) return res.status(400).json({ message: 'That ticket was not found.' });
+      const sale = await gate.getSale(reference);
+      if (!sale) return res.status(404).json({ message: 'That ticket was not found.' });
+      if (sale.refunded_at) return res.status(400).json({ message: 'This ticket was refunded. Undo the refund first if you want to transfer it.' });
+      if ((Number(sale.admitted_count) || 0) > 0) return res.status(400).json({ message: 'Some people from this ticket were already admitted, so it can no longer be transferred.' });
+      const name = cleanName(b.name);
+      const email = team.normEmail(b.email);
+      const phone = cleanPhone(b.phone);
+      if (!name || name.length < 2) return res.status(400).json({ message: 'Enter the new holder\u2019s name.' });
+      if (!team.validEmail(email)) return res.status(400).json({ message: 'Enter the new holder\u2019s email address so they can receive the ticket.' });
+      const reason = clip(b.reason, 300);
+      const was = Number(sale.transfer_count) || 0;
+      const rows = await sb('/rest/v1/ticket_sales?reference=eq.' + encodeURIComponent(reference) + '&transfer_count=eq.' + was, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: { name, email, phone: phone || null, transfer_count: was + 1 }
+      });
+      if (!rows || !rows.length) return res.status(409).json({ message: 'Someone just changed this ticket. Reload the page and try again.' });
+      const updated = rows[0];
+      await logTicketChange(sale, 'transfer', { from_name: sale.name, from_email: sale.email, from_phone: sale.phone, to_name: name, to_email: email, to_phone: phone || null, reason });
+      let emailSent = false, emailError = '';
+      try {
+        await sendTicketsEmail({
+          to: email, name, items: [itemFromSale(updated)], origin: siteOrigin(req),
+          subject: 'Your Game Tribe ticket',
+          intro: (sale.name ? sale.name + ' has' : 'A ticket has') + ' been transferred to you. Here is your ticket with its QR code. Any earlier QR code for this ticket no longer works.'
+        });
+        emailSent = true;
+        await markQrSent([reference]);
+      } catch (e) { emailError = String(e.message).slice(0, 140); }
+      const oldEmail = team.normEmail(sale.email);
+      if (b.notifyOld !== false && team.validEmail(oldEmail) && oldEmail !== email) {
+        const first = String(sale.name || 'there').split(' ')[0];
+        await sendMail(simpleMail({ to: oldEmail, subject: 'Your Game Tribe ticket was transferred', lines: [
+          'Hi ' + first + ',',
+          'Your Game Tribe ticket (reference ' + reference + ') has been transferred to another person. The QR code you received earlier no longer works.',
+          'If you did not ask for this, please contact us straight away.'
+        ] }));
+      }
+      await sec.audit(req, who.name, role, 'ticket_transferred', reference + ' · ' + (sale.name || '?') + ' → ' + name);
+      return res.status(200).json({ ok: true, sale: updated, emailSent, emailError });
+    }
+
+    if (action === 'ticket-refund') {
+      if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed.' });
+      if (!(await opsReady())) return res.status(503).json({ message: OPS_MESSAGE });
+      const b = await readBody(req);
+      const reference = String(b.reference || '');
+      if (!REF_OK.test(reference)) return res.status(400).json({ message: 'That ticket was not found.' });
+      const sale = await gate.getSale(reference);
+      if (!sale) return res.status(404).json({ message: 'That ticket was not found.' });
+      if (b.undo) {
+        if (!sale.refunded_at) return res.status(400).json({ message: 'This ticket is not marked as refunded.' });
+        const rows = await sb('/rest/v1/ticket_sales?reference=eq.' + encodeURIComponent(reference), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { refunded_at: null, refund_reason: null, refund_amount: null } });
+        await logTicketChange(sale, 'refund_undo', { amount: sale.refund_amount, reason: clip(b.reason, 300) || null });
+        await sec.audit(req, who.name, role, 'refund_undone', reference);
+        return res.status(200).json({ ok: true, sale: rows && rows[0] });
+      }
+      if (sale.refunded_at) return res.status(400).json({ message: 'This ticket is already marked as refunded.' });
+      const admitted = Number(sale.admitted_count) || 0;
+      if (admitted > 0) return res.status(400).json({ message: admitted + ' of ' + (Number(sale.admits_total) || 1) + ' people from this ticket were already admitted. Remove them from the admitted count first if the refund is right.' });
+      const paid = Number(sale.amount) || 0;
+      const amount = b.amount === '' || b.amount == null ? paid : Number(b.amount);
+      if (!(amount >= 0) || amount > paid) return res.status(400).json({ message: 'The refund cannot be more than what was paid (' + NAIRA(paid) + ').' });
+      const reason = clip(b.reason, 300);
+      if (reason.length < 3) return res.status(400).json({ message: 'Add a short reason so the log makes sense later.' });
+      const rows = await sb('/rest/v1/ticket_sales?reference=eq.' + encodeURIComponent(reference) + '&refunded_at=is.null', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { refunded_at: new Date().toISOString(), refund_reason: reason, refund_amount: amount } });
+      if (!rows || !rows.length) return res.status(409).json({ message: 'Someone just changed this ticket. Reload the page and try again.' });
+      await logTicketChange(sale, 'refund', { amount, reason });
+      const to = team.normEmail(sale.email);
+      let emailed = false;
+      if (b.notify && team.validEmail(to)) {
+        emailed = await sendMail(simpleMail({ to, subject: 'Your Game Tribe ticket was refunded', lines: [
+          'Hi ' + String(sale.name || 'there').split(' ')[0] + ',',
+          'A refund of ' + NAIRA(amount) + ' has been recorded for your Game Tribe ticket (reference ' + reference + '). The ticket is no longer valid.',
+          'Refunds go back to the payment method you used and can take a few working days to show.'
+        ] }));
+      }
+      await sec.audit(req, who.name, role, 'ticket_refunded', reference + ' · ' + NAIRA(amount) + ' · ' + reason);
+      return res.status(200).json({ ok: true, sale: rows[0], emailed });
+    }
+
+    if (action === 'ticket-changes' && req.method === 'GET') {
+      if (!(await opsReady())) return res.status(200).json({ changes: [], ready: false });
+      const ref = String((req.query && req.query.reference) || '');
+      let query = '/rest/v1/ticket_changes?select=*&order=created_at.desc&limit=300';
+      if (ref) { if (!REF_OK.test(ref)) return res.status(400).json({ message: 'Bad reference.' }); query += '&reference=eq.' + encodeURIComponent(ref); }
+      else query += await eventFilter(await pickEvent(req));
+      return res.status(200).json({ changes: (await sb(query)) || [], ready: true });
+    }
+
+    /* ---- vendor applications ---- */
+    if (action === 'vendors-list' && req.method === 'GET') {
+      try {
+        const rows = (await sb('/rest/v1/vendor_applications?select=*&order=created_at.desc&limit=1000' + (await eventFilter(await pickEvent(req))))) || [];
+        return res.status(200).json({ vendors: rows, ready: true });
+      } catch { return res.status(200).json({ vendors: [], ready: false, message: OPS_MESSAGE }); }
+    }
+    if (action === 'vendor-update' && req.method === 'POST') {
+      const b = await readBody(req);
+      const id = Number(b.id);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: 'Bad application.' });
+      const found = (await sb('/rest/v1/vendor_applications?id=eq.' + id + '&select=*&limit=1')) || [];
+      const row = found[0];
+      if (!row) return res.status(404).json({ message: 'That application was not found.' });
+      const patch = {};
+      const status = b.status === undefined ? row.status : String(b.status);
+      if (!['pending', 'approved', 'rejected'].includes(status)) return res.status(400).json({ message: 'Bad status.' });
+      const changed = status !== row.status;
+      if (changed) { patch.status = status; patch.decided_at = status === 'pending' ? null : new Date().toISOString(); patch.decided_by = status === 'pending' ? null : who.name; }
+      if (b.paid !== undefined) patch.paid = Boolean(b.paid);
+      if (b.amount_paid !== undefined) { const n = b.amount_paid === '' || b.amount_paid == null ? null : Number(b.amount_paid); if (n !== null && !(n >= 0)) return res.status(400).json({ message: 'Enter the amount paid as a number.' }); patch.amount_paid = n; }
+      if (b.notes !== undefined) patch.notes = clip(b.notes, 1500) || null;
+      if (!Object.keys(patch).length) return res.status(200).json({ ok: true, vendor: row });
+      const rows = await sb('/rest/v1/vendor_applications?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: patch });
+      let emailed = false;
+      if (changed && b.notify !== false && (status === 'approved' || status === 'rejected') && team.validEmail(team.normEmail(row.email))) {
+        const ev = await currentEvent();
+        const note = clip(b.message, 1500);
+        const first = String(row.contact_name || 'there').split(' ')[0];
+        emailed = await sendMail(simpleMail({ to: team.normEmail(row.email), subject: status === 'approved' ? 'Your Game Tribe vendor application is approved' : 'About your Game Tribe vendor application', lines: status === 'approved'
+          ? ['Hi ' + first + ',', 'Good news: your application for ' + (row.business || 'your business') + ' to be a vendor at ' + ev.name + ' has been approved' + (row.package ? ' (' + row.package + ')' : '') + '.', ...(note ? [note] : []), 'Reply to this email if you have any questions.']
+          : ['Hi ' + first + ',', 'Thank you for applying to be a vendor at ' + ev.name + '. Unfortunately we cannot offer ' + (row.business || 'your business') + ' a space this time.', ...(note ? [note] : []), 'We would love to hear from you again for the next edition.'] }));
+      }
+      if (changed) await sec.audit(req, who.name, role, 'vendor_' + status, (row.business || '') + ' (#' + id + ')');
+      return res.status(200).json({ ok: true, vendor: rows && rows[0], emailed });
+    }
+    if (action === 'vendor-delete' && req.method === 'POST') {
+      const id = Number((await readBody(req)).id);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: 'Bad application.' });
+      await sb('/rest/v1/vendor_applications?id=eq.' + id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      await sec.audit(req, who.name, role, 'vendor_deleted', '#' + id);
+      return res.status(200).json({ ok: true });
+    }
+
+    /* ---- pre-event checklist ---- */
+    if (action === 'checklist-list' && req.method === 'GET') {
+      try {
+        const rows = (await sb('/rest/v1/checklist_tasks?select=*&order=sort.asc,id.asc&limit=2000' + (await eventFilter(await pickEvent(req))))) || [];
+        return res.status(200).json({ tasks: rows, ready: true });
+      } catch { return res.status(200).json({ tasks: [], ready: false, message: OPS_MESSAGE }); }
+    }
+    if (action === 'checklist-save' && req.method === 'POST') {
+      const b = await readBody(req);
+      const title = clip(b.title, 200);
+      if (title.length < 2) return res.status(400).json({ message: 'Give the task a title.' });
+      const status = ['todo', 'doing', 'done'].includes(b.status) ? b.status : 'todo';
+      const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.due_date || '')) ? String(b.due_date) : null;
+      const fields = { area: clip(b.area, 60) || 'General', title, owner: clip(b.owner, 80) || null, due_date: due, status, notes: clip(b.notes, 1000) || null, done_at: status === 'done' ? new Date().toISOString() : null };
+      try {
+        if (b.id) {
+          const id = Number(b.id);
+          if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: 'Bad task.' });
+          const prev = ((await sb('/rest/v1/checklist_tasks?id=eq.' + id + '&select=status,done_at&limit=1')) || [])[0];
+          if (prev && prev.status === 'done' && status === 'done') fields.done_at = prev.done_at || fields.done_at;
+          const rows = await sb('/rest/v1/checklist_tasks?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: fields });
+          return res.status(200).json({ ok: true, task: rows && rows[0] });
+        }
+        const rows = await sb('/rest/v1/checklist_tasks', { method: 'POST', headers: { Prefer: 'return=representation' }, body: await eventStamp({ ...fields, sort: Date.now() % 2000000000 }, await pickEvent(req)) });
+        return res.status(200).json({ ok: true, task: rows && rows[0] });
+      } catch (e) { return res.status(503).json({ message: OPS_MESSAGE }); }
+    }
+    if (action === 'checklist-delete' && req.method === 'POST') {
+      const id = Number((await readBody(req)).id);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: 'Bad task.' });
+      await sb('/rest/v1/checklist_tasks?id=eq.' + id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      return res.status(200).json({ ok: true });
+    }
+    if (action === 'checklist-seed' && req.method === 'POST') {
+      const evt = await pickEvent(req);
+      const plan = [
+        ['Venue & permits', ['Confirm venue booking and payment', 'Get approvals and permits needed for the venue', 'Site visit and layout plan', 'Power supply and backup generator']],
+        ['Sound, stage & tech', ['Book sound and lighting', 'Stage layout and screens', 'Test tournament setups and consoles', 'Internet connection for live results']],
+        ['Security & safety', ['Brief the security team', 'Plan entry lanes and crowd control', 'Fire extinguishers and clear emergency exits', 'Lost-and-found desk']],
+        ['Medical', ['Book medics or a first-aid post', 'Stock first-aid kit and drinking water']],
+        ['Tickets & gate', ['Test QR scanning on every gate phone', 'Train gate volunteers', 'Print a backup attendee list', 'Prepare wristbands or tags']],
+        ['Vendors & sponsors', ['Confirm vendor stand map and allocations', 'Confirm sponsor banners and deliverables', 'Send sponsors their results report']],
+        ['Media & content', ['Book photographers and videographer', 'Publish the event schedule', 'Post countdown content on social media']],
+        ['Team & volunteers', ['Volunteer roster and roles', 'Team briefing meeting', 'Meals and transport for the team']],
+        ['After the event', ['Send feedback invitations', 'Publish photos and highlights', 'Pay vendors and suppliers', 'Team debrief']]
+      ];
+      let n = 0;
+      const rows = [];
+      for (const [area, titles] of plan) for (const title of titles) rows.push({ area, title, status: 'todo', sort: 1000 + n++ });
+      try {
+        await sb('/rest/v1/checklist_tasks', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: await eventStamp(rows, evt) });
+      } catch { return res.status(503).json({ message: OPS_MESSAGE }); }
+      await sec.audit(req, who.name, role, 'checklist_seeded', evt + ' · ' + rows.length + ' tasks');
+      return res.status(200).json({ ok: true, added: rows.length });
+    }
+    if (action === 'checklist-copy' && req.method === 'POST') {
+      const from = slugEvent((await readBody(req)).from, '');
+      const to = await pickEvent(req);
+      if (!from || from === to) return res.status(400).json({ message: 'Choose a different event to copy from.' });
+      try {
+        const old = (await sb('/rest/v1/checklist_tasks?select=area,title,owner,notes,sort&event_id=eq.' + encodeURIComponent(from) + '&order=sort.asc,id.asc&limit=2000')) || [];
+        if (!old.length) return res.status(400).json({ message: 'That event has no checklist to copy.' });
+        await sb('/rest/v1/checklist_tasks', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: await eventStamp(old.map((t) => ({ area: t.area, title: t.title, owner: t.owner, notes: t.notes, sort: t.sort, status: 'todo' })), to) });
+        await sec.audit(req, who.name, role, 'checklist_copied', from + ' → ' + to + ' · ' + old.length + ' tasks');
+        return res.status(200).json({ ok: true, added: old.length });
+      } catch { return res.status(503).json({ message: OPS_MESSAGE }); }
+    }
+
+    /* ---- numbers for the sponsor page ("Fill from event data" button) ---- */
+    if (action === 'proof-numbers' && req.method === 'GET') {
+      const evt = await pickEvent(req);
+      const all = await listSales({ event: evt });
+      const sales = all.filter((s) => !s.refunded_at);
+      const sum = (f) => sales.reduce((t, s) => t + f(s), 0);
+      let photos = 0, vendors = 0;
+      try { photos = ((await sb('/rest/v1/photo_submissions?select=id&status=eq.approved' + (await eventFilter(evt)) + '&limit=5000')) || []).length; } catch { /* none yet */ }
+      try { vendors = ((await sb('/rest/v1/vendor_applications?select=id&status=eq.approved' + (await eventFilter(evt)) + '&limit=2000')) || []).length; } catch { /* none yet */ }
+      const content = await getContent();
+      const sponsors = ((content.sponsors && content.sponsors.groups) || []).reduce((t, g) => t + ((g && g.items) || []).filter((i) => i && (i.name || i.image)).length, 0);
+      return res.status(200).json({ event: evt, tickets: sum((s) => Number(s.quantity) || 1), people: sum((s) => Number(s.admits_total) || 1), admitted: sum((s) => Number(s.admitted_count) || 0), photos, vendors, sponsors });
+    }
+
     if (action === 'events' && req.method === 'GET') {
       return res.status(200).json(await listEvents());
     }
@@ -517,7 +758,9 @@ export default async function handler(req, res) {
     }
 
     if (action === 'reports' && req.method === 'GET') {
-      const sales = await listSales({ event: await pickEvent(req) });
+      const allSales = await listSales({ event: await pickEvent(req) });
+      const sales = allSales.filter((sale) => !sale.refunded_at);   /* refunded tickets are not income */
+      const refunded = allSales.filter((sale) => sale.refunded_at);
       const orders = (await sb('/rest/v1/merch_orders?status=in.(paid,ready,collected)&select=amount,status,items,paid_at&limit=5000')) || [];
       const ticketRevenue = sales.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
       const merchRevenue = orders.reduce((sum, order) => sum + Number(order.amount || 0), 0);
@@ -525,7 +768,7 @@ export default async function handler(req, res) {
       const couponUse = sales.reduce((out, sale) => { const key = sale.coupon_code || 'No coupon'; out[key] = (out[key] || 0) + 1; return out; }, {});
       const products = {};
       orders.forEach((order) => (order.items || []).forEach((item) => { const key = item.name || item.id || 'Product'; products[key] = (products[key] || 0) + Number(item.quantity || 0); }));
-      return res.status(200).json({ financial: role === 'owner', ...(role === 'owner' ? { ticketRevenue, merchRevenue } : {}), ticketOrders: sales.length, merchOrders: orders.length, couponStats, coupons: Object.entries(couponUse).map(([name, uses]) => ({ name, uses })).sort((a, b) => b.uses - a.uses), products: Object.entries(products).map(([name, quantity]) => ({ name, quantity })).sort((a, b) => b.quantity - a.quantity) });
+      return res.status(200).json({ financial: role === 'owner', ...(role === 'owner' ? { ticketRevenue, merchRevenue } : {}), ticketOrders: sales.length, ...(role === 'owner' ? { refundedOrders: refunded.length, refundedAmount: refunded.reduce((t, sale) => t + Number(sale.refund_amount || 0), 0) } : {}), merchOrders: orders.length, couponStats, coupons: Object.entries(couponUse).map(([name, uses]) => ({ name, uses })).sort((a, b) => b.uses - a.uses), products: Object.entries(products).map(([name, quantity]) => ({ name, quantity })).sort((a, b) => b.quantity - a.quantity) });
     }
     if (action === 'funnel' && req.method === 'GET') {
       const events = await readEvents(30);
@@ -1186,10 +1429,16 @@ export default async function handler(req, res) {
 
     /* ---- gate scanner: a scanned QR code -> the ticket (signature checked) ---- */
     if (action === 'ticket-scan' && req.method === 'GET') {
-      const scanned = referenceFromPayload(req.query && req.query.code);
-      if (!scanned) return res.status(400).json({ message: 'That QR code is not a Game Tribe ticket.' });
-      const found = await gate.getSale(scanned);
+      const parsed = parsePayload(req.query && req.query.code);
+      if (!parsed) return res.status(400).json({ message: 'That QR code is not a Game Tribe ticket.' });
+      const found = await gate.getSale(parsed.reference);
       if (!found) return res.status(404).json({ message: 'That ticket is not in the system.' });
+      const version = Number(found.transfer_count) || 0;
+      if (!macMatches(parsed.reference, parsed.mac, version)) {
+        const retired = Array.from({ length: version }, (_, v) => v).some((v) => macMatches(parsed.reference, parsed.mac, v));
+        return res.status(retired ? 409 : 400).json({ message: retired ? 'This QR code was replaced when the ticket was transferred to someone else. Ask for the new ticket.' : 'That QR code is not a Game Tribe ticket.' });
+      }
+      if (found.refunded_at) return res.status(409).json({ message: 'This ticket was refunded and is no longer valid.' });
       const other = await otherEvent(found);
       if (other) return res.status(409).json({ message: 'This ticket is for an earlier event (' + other.id + '), not ' + other.now.name + '.', wrongEvent: true });
       return res.status(200).json({ sale: role === 'owner' ? found : hideMoney(found) });
@@ -1217,6 +1466,7 @@ export default async function handler(req, res) {
 
       const sale = result.sale;
       if (result.error === 'not_found') return res.status(404).json({ message: 'That ticket was not found.' });
+      if (result.error === 'refunded') return res.status(409).json({ message: 'This ticket was refunded and cannot be admitted.', sale: role === 'owner' ? sale : hideMoney(sale) });
       if (result.error === 'too_many') {
         const total = Number(sale.admits_total) || 1;
         const done = Number(sale.admitted_count) || 0;
