@@ -172,6 +172,7 @@ export default async function handler(req, res) {
     people: Number(sale.admits_total) || 1,
     admitted: Number(sale.admitted_count) || 0,
     ticketNumber: ticketNumberFor(sale.reference),
+    color: sale.team_color ? { name: sale.team_color, hex: sale.team_color_hex || '#888888' } : null,
     complimentary: sale.source === 'complimentary' || Number(sale.amount) === 0,
     qr: '/api/ticket?qr=1&t=' + encodeURIComponent(token)
   });

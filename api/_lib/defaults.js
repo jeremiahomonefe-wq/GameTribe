@@ -196,6 +196,17 @@ export const DEFAULT_CONTENT = {
   currentEvent: { id: 'gtf-2026', name: 'Game Tribe Fest 2026' },
   /* Names for older events, shown in the dashboard's event switcher. */
   pastEvents: { items: [] },
+  /* Team colours: each ticket order is placed in a colour, kept level across teams, and the ticket email says which. Off until you switch it on. */
+  teamColors: {
+    enabled: 'off',
+    message: 'Wear or bring something in your colour so you can spot your team at the event.',
+    items: [
+      { name: 'Red', hex: '#E53935' },
+      { name: 'Blue', hex: '#1E88E5' },
+      { name: 'Green', hex: '#43A047' },
+      { name: 'Yellow', hex: '#FDD835' }
+    ]
+  },
 
   /* ---------- Other pages (About, Memories, FAQs, Contact, Partner) ---------- */
   events: {

@@ -1,5 +1,6 @@
 import { ticketQrPng, ticketToken } from './qr.js';
-import { getCouponByCode, couponUsage, currentEvent } from './store.js';
+import { getCouponByCode, couponUsage, currentEvent, saleColor, teamColorSettings } from './store.js';
+import { readableOn } from './colors.js';
 
 /*
  * Shared ticket logic used by BOTH api/verify-payment.js (browser) and
@@ -154,6 +155,8 @@ const MAX_INLINE_QR = 5; /* more tickets than this in one email: the rest get a 
  */
 export async function sendTicketsEmail({ to, name, items, origin = '', subject, intro: customIntro, idempotencyKey }) {
   const eventName = (await currentEvent()).name;   /* the event set in the dashboard, not a fixed year */
+  let colorNote = '';
+  try { colorNote = (await teamColorSettings()).message; } catch { /* the default wording is used */ }
   if (!process.env.RESEND_API_KEY) throw new Error('RESEND_API_KEY is not configured.');
   if (!process.env.RESEND_FROM_EMAIL) throw new Error('RESEND_FROM_EMAIL is not configured.');
 
@@ -182,18 +185,22 @@ export async function sendTicketsEmail({ to, name, items, origin = '', subject, 
         console.error('QR generation failed (email sent without it):', e.message);
       }
     }
+    const colorBlock = it.color && it.color.name
+      ? '<div style="background:' + escapeHtml(it.color.hex) + ';color:' + readableOn(it.color.hex) + ';border-radius:10px;padding:12px 14px;margin:12px 0;text-align:center"><div style="font-size:12px;letter-spacing:.08em;font-weight:700;opacity:.9">YOUR TEAM COLOUR</div><div style="font-size:26px;font-weight:800;line-height:1.2">' + escapeHtml(String(it.color.name).toUpperCase()) + '</div></div>' + (colorNote ? '<div style="font-size:13px;margin:-4px 0 8px">' + escapeHtml(colorNote) + '</div>' : '')
+      : '';
     blocks.push(`
       <div style="border:2px solid #1C1410;border-radius:14px;padding:14px 16px;margin:14px 0;">
         <strong>${escapeHtml(order)}</strong><br>
         ${admits > 1 ? 'People admitted: ' + escapeHtml(admits) + '<br>' : ''}
         Ticket Number: ${escapeHtml(number)}
+        ${colorBlock}
         ${showRef ? '<br>Reference: ' + escapeHtml(it.reference) : ''}
         ${qrNote}
         ${link ? '<div style="text-align:center;font-size:13px"><a href="' + escapeHtml(link) + '">Open this ticket online</a></div>' : ''}
       </div>`);
     textBlocks.push(
       'Ticket: ' + order + '\n' + (admits > 1 ? 'People admitted: ' + admits + '\n' : '') +
-      'Ticket Number: ' + number + (showRef ? '\nReference: ' + it.reference : '') + (link ? '\nOpen your ticket (with QR code): ' + link : '')
+      'Ticket Number: ' + number + (showRef ? '\nReference: ' + it.reference : '') + (it.color && it.color.name ? '\nYOUR TEAM COLOUR: ' + String(it.color.name).toUpperCase() + (colorNote ? '\n' + colorNote : '') : '') + (link ? '\nOpen your ticket (with QR code): ' + link : '')
     );
   });
 
@@ -269,7 +276,7 @@ export async function sendTicketEmail({ email, name, ticket, reference, quantity
     to: email,
     name,
     origin,
-    items: [{ ticket, reference, quantity, admitsTotal, complimentary }],
+    items: [{ ticket, reference, quantity, admitsTotal, complimentary, color: await saleColor(reference) }],
     idempotencyKey: 'gametribe-ticket-' + reference
   });
   return ticketNumberFor(reference);
@@ -283,5 +290,6 @@ export const itemFromSale = (sale) => ({
   version: Number(sale.transfer_count) || 0,
   quantity: Number(sale.quantity) || 1,
   admitsTotal: Number(sale.admits_total) || 1,
-  complimentary: sale.source === 'complimentary' || Number(sale.amount) === 0
+  complimentary: sale.source === 'complimentary' || Number(sale.amount) === 0,
+  color: sale.team_color ? { name: sale.team_color, hex: sale.team_color_hex || '#888888' } : null
 });

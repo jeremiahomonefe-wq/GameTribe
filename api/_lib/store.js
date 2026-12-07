@@ -2,6 +2,7 @@ import { DEFAULT_CONTENT } from './defaults.js';
 import { sb, supabaseConfigured, supabaseUrl } from './supabase.js';
 import { r2Configured, presignPut, r2Delete } from './r2.js';
 import { slugEvent, eventsReady, eventFilter, eventStamp, opsReady, DEFAULT_EVENT_ID } from './edition.js';
+import { colorSettings, headcounts, leastUsed } from './colors.js';
 
 export const MEDIA_BUCKET = 'site-media';
 
@@ -76,6 +77,80 @@ export async function getContent({ cache = false } = {}) {
     console.error('getContent failed, using defaults:', error.message);
     return DEFAULT_CONTENT;
   }
+}
+
+/* ---------- team colours ---------- */
+let colorProbe = { ok: null, at: 0 };
+
+/* Have the team_color columns (supabase/ops-pack.sql) been created? */
+export async function colorsReady() {
+  const now = Date.now();
+  if (colorProbe.ok === true) return true;
+  if (colorProbe.ok === false && now - colorProbe.at < 30000) return false;
+  try {
+    await sb('/rest/v1/ticket_sales?select=team_color,team_color_hex&limit=1');
+    colorProbe = { ok: true, at: now };
+  } catch {
+    colorProbe = { ok: false, at: now };
+  }
+  return colorProbe.ok;
+}
+
+export async function teamColorSettings() {
+  return colorSettings(await getContent({ cache: true }));
+}
+
+async function colourCounts(eventId, items) {
+  const filter = (await eventFilter(eventId)) + ((await opsReady()) ? '&refunded_at=is.null' : '');
+  const rows = (await sb('/rest/v1/ticket_sales?select=team_color,admits_total&team_color=not.is.null' + filter + '&limit=5000')) || [];
+  return headcounts(rows, items);
+}
+
+/* The colour a new order should get, or null when colours are off. */
+export async function pickTeamColor(eventId) {
+  const settings = await teamColorSettings();
+  if (!settings.enabled || !settings.items.length || !(await colorsReady())) return null;
+  return leastUsed(settings.items, await colourCounts(eventId, settings.items));
+}
+
+/* The colour saved on a ticket (for its email). */
+export async function saleColor(reference) {
+  if (!reference || !(await colorsReady())) return null;
+  try {
+    const rows = await sb('/rest/v1/ticket_sales?reference=eq.' + encodeURIComponent(reference) + '&select=team_color,team_color_hex&limit=1');
+    const r = rows && rows[0];
+    return r && r.team_color ? { name: r.team_color, hex: r.team_color_hex || '#888888' } : null;
+  } catch { return null; }
+}
+
+/* Give a colour to every ticket of an event that has none yet (tickets bought before colours were switched on).
+   Oldest first, always the least-used colour, so the teams end up level. */
+export async function assignMissingColors(eventId) {
+  const settings = await teamColorSettings();
+  if (!settings.enabled) throw new Error('Team colours are switched off. Turn them on and click Publish changes first.');
+  if (!settings.items.length) throw new Error('Add at least one colour first, then click Publish changes.');
+  if (!(await colorsReady())) throw new Error('This needs one more database step. Run supabase/ops-pack.sql in the Supabase SQL Editor, then try again.');
+  const filter = await eventFilter(eventId);
+  const rows = (await sb('/rest/v1/ticket_sales?select=*&order=created_at.asc&limit=5000' + filter)) || [];
+  const live = rows.filter((r) => !r.refunded_at);
+  const counts = headcounts(live.filter((r) => r.team_color), settings.items);
+  const groups = new Map();
+  let assigned = 0;
+  for (const r of live) {
+    if (r.team_color) continue;
+    const pick = leastUsed(settings.items, counts);
+    counts[pick.name.toLowerCase()] += Number(r.admits_total) || 1;
+    if (!groups.has(pick.name)) groups.set(pick.name, { pick, refs: [] });
+    groups.get(pick.name).refs.push(r.reference);
+    assigned++;
+  }
+  for (const { pick, refs } of groups.values()) {
+    for (let i = 0; i < refs.length; i += 80) {
+      const chunk = refs.slice(i, i + 80).map(encodeURIComponent).join(',');
+      await sb('/rest/v1/ticket_sales?reference=in.(' + chunk + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { team_color: pick.name, team_color_hex: pick.hex } });
+    }
+  }
+  return { assigned, counts: settings.items.map((i) => ({ name: i.name, hex: i.hex, people: counts[i.name.toLowerCase()] || 0 })) };
 }
 
 /* The event new records belong to (set in the dashboard: Event -> Current event). */
@@ -153,7 +228,7 @@ export async function couponUsage(code, email = '') {
   return { total: all.length, byEmail: target ? all.filter((row) => String(row.email || '').trim().toLowerCase() === target).length : 0 };
 }
 
-const NEW_SALE_COLUMNS = ['quantity', 'unit_price', 'coupon_code', 'coupon_name', 'admits_per_unit', 'admits_total', 'qr_sent_at', 'event_id'];
+const NEW_SALE_COLUMNS = ['quantity', 'unit_price', 'coupon_code', 'coupon_name', 'admits_per_unit', 'admits_total', 'qr_sent_at', 'event_id', 'team_color', 'team_color_hex'];
 
 /* Record a paid ticket. Safe to call more than once for the same reference
    (webhook + browser verification both call it).
@@ -174,6 +249,20 @@ export async function recordSale(row, opts = {}) {
       existing = found && found[0];
     } catch { /* treat as new */ }
     if (!existing) clean.event_id = await currentEventId();
+  }
+  /* Team colour for a NEW sale: the colour with the fewest people so far (a tie is random), so teams stay level.
+     A sale that already exists keeps what it has, so the webhook and the browser check can never change it. */
+  if (!clean.team_color && clean.reference) {
+    try {
+      const settings = await teamColorSettings();
+      if (settings.enabled && settings.items.length && (await colorsReady())) {
+        const found = await sb('/rest/v1/ticket_sales?reference=eq.' + encodeURIComponent(clean.reference) + '&select=reference&limit=1');
+        if (!found || !found.length) {
+          const pick = await pickTeamColor(clean.event_id || (await currentEventId()));
+          if (pick) { clean.team_color = pick.name; clean.team_color_hex = pick.hex; }
+        }
+      }
+    } catch (e) { console.error('team colour not assigned (the sale is still saved):', e.message); }
   }
   const send = (body) => sb('/rest/v1/ticket_sales?on_conflict=reference', {
     method: 'POST',

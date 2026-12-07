@@ -474,6 +474,13 @@ var SECTIONS=[
   {title:'Names for earlier events',help:'Optional. Add the ID and name of each earlier event so the switcher shows its name instead of the ID. Your first event is gtf-2026.',list:{path:'pastEvents.items',itemLabel:'Earlier event',blank:{id:'',name:''},fields:[
    {key:'id',label:'Event ID',type:T},{key:'name',label:'Name',type:T}]}}]},
 
+ {id:'teamcolors',icon:'flag',title:'Team colours',blocks:[
+  {title:'Colour teams for this event',help:'When this is On, every ticket order is placed in the colour that has the fewest people so far (a tie is settled at random), so the teams stay level. A ticket for several people stays in one colour. The ticket email and the ticket page show the colour. Change the colours here, then click Publish changes. Tickets that already have a colour keep it.',fields:[
+   {path:'teamColors.enabled',label:'Give every ticket a team colour',type:'select',options:[['off','Off'],['on','On']]},
+   {path:'teamColors.message',label:'Sentence shown under the colour in the ticket email',type:TA,full:true}],
+   list:{path:'teamColors.items',itemLabel:'Colour',blank:{name:'',hex:'#888888'},fields:[{key:'name',label:'Colour name (for example Red)',type:T},{key:'hex',label:'Colour',type:'color'}]},
+   button:{act:'colors-assign',label:'Give a colour to tickets that don’t have one yet'}}]},
+
  {id:'tickets',icon:'ticket',title:'Tickets & prices',custom:'tickets'},
  {id:'coupons',icon:'ticket',title:'Coupons & discounts',custom:'coupons'},
  {id:'sales',icon:'money',title:'Sales & attendees',custom:'sales'},
@@ -689,6 +696,36 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&e.target&&(e.target.id==='gateCount')&&$('#gateAdmit')){e.preventDefault();$('#gateAdmit').click();}
 });
 
+/* ---------- team colours ---------- */
+function swatch(hex){return '<span style="display:inline-block;width:13px;height:13px;border-radius:50%;background:'+esc(/^#[0-9a-f]{6}$/i.test(hex||'')?hex:'#888')+';border:1px solid rgba(0,0,0,.3);vertical-align:-2px"></span>';}
+function readableOn(hex){var h=/^#[0-9a-f]{6}$/i.test(hex||'')?hex:'#888888',r=parseInt(h.substr(1,2),16),g=parseInt(h.substr(3,2),16),b=parseInt(h.substr(5,2),16);return (0.299*r+0.587*g+0.114*b)>150?'#1C1410':'#FFFFFF';}
+function teamBar(r){return '<div style="background:'+esc(r.team_color_hex||'#888')+';color:'+readableOn(r.team_color_hex)+';border-radius:12px;padding:10px;margin:0 0 12px;text-align:center;font-weight:800;letter-spacing:.06em;font-size:20px">TEAM '+esc(String(r.team_color).toUpperCase())+'</div>';}
+function teamItems(){var t=state.content&&state.content.teamColors;return t&&t.enabled==='on'?(t.items||[]).filter(function(i){return i&&i.name;}):[];}
+function colorSetHtml(r){var it=teamItems();if(!it.length)return '';return '<select id="tcSel" aria-label="Team colour" style="max-width:150px">'+it.map(function(i){return '<option value="'+esc(i.name)+'"'+(r.team_color===i.name?' selected':'')+'>'+esc(i.name)+'</option>';}).join('')+'</select><button class="btn btn-line sm" type="button" data-act="color-set" data-ref="'+esc(r.reference)+'">Set colour</button>';}
+function teamStripHtml(rows){
+  var counts={},hexes={},missing=0,any=false;
+  rows.forEach(function(r){if(r.refunded_at)return;if(r.team_color){any=true;counts[r.team_color]=(counts[r.team_color]||0)+saleTotal(r);hexes[r.team_color]=r.team_color_hex;}else missing++;});
+  var on=teamItems().length>0;
+  if(!any&&!on)return '';
+  var chips=Object.keys(counts).map(function(k){return '<span style="display:inline-flex;align-items:center;gap:6px;margin:0 16px 6px 0;font-weight:800">'+swatch(hexes[k])+esc(k)+' <span style="font-weight:600">'+counts[k]+'</span></span>';}).join('');
+  var btn=(state.role==='owner'&&on&&missing)?'<div class="row" style="margin-top:8px"><button class="btn btn-line sm" type="button" data-act="colors-assign">Give a colour to '+missing+' ticket'+(missing===1?'':'s')+' without one</button></div>':'';
+  return '<section class="card"><h3>Teams (people per colour)</h3><div>'+(chips||'<span class="small">No colours assigned yet.</span>')+'</div>'+btn+'</section>';
+}
+function colorsAssign(btn){
+  btn.disabled=true;
+  api('colors-assign',{body:{}}).then(function(r){
+    btn.disabled=false;
+    toast('Gave a colour to '+r.assigned+' ticket'+(r.assigned===1?'':'s')+' ✓  '+(r.counts||[]).map(function(c){return c.name+' '+c.people;}).join(' · '));
+    if(state.section==='sales')loadSales();else state.sales=null;
+  }).catch(function(e){btn.disabled=false;opsFail(e);});
+}
+function colorSet(ref,btn){
+  var sel=$('#tcSel');if(!sel)return;btn.disabled=true;
+  api('ticket-color',{body:{reference:ref,color:sel.value}}).then(function(res){
+    updateSale(res.sale);closeModal();refreshSalesView();toast('Team colour changed to '+sel.value+'. Use “Resend ticket” to email the new colour.');
+  }).catch(function(e){btn.disabled=false;opsFail(e);});
+}
+
 /* ---------- ops pack: vendors, checklist, ticket transfers and refunds, sponsor numbers ---------- */
 function opsFail(e){if(e&&e.status===401){showLogin();return;}toast((e&&e.message)||'Something went wrong.',true);}
 function pill(text,kind){var c={ok:'#e3f4e6;color:#1b6b2a',bad:'#fde8e6;color:#b8231b',warn:'#fff3cf;color:#6a4a00',mute:'#eee7df;color:#5b4d43'}[kind||'mute'];return '<span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;background:'+c+'">'+esc(text)+'</span>';}
@@ -860,8 +897,8 @@ function changesOpen(ref){
     var list=d.changes||[];
     if(!list.length){b.innerHTML='<div class="empty">No transfers or refunds yet.</div>';return;}
     b.innerHTML='<div class="table-wrap"><table><thead><tr><th>When</th><th>What</th><th>Ticket</th><th>Details</th><th>By</th></tr></thead><tbody>'+list.map(function(c){
-      var what=c.kind==='transfer'?'Transfer':c.kind==='refund'?'Refund':'Refund undone';
-      var det=c.kind==='transfer'?esc(c.from_name||'?')+' → '+esc(c.to_name||'?')+'<div class="small">'+esc(c.to_email||'')+'</div>':(c.amount!=null?naira(c.amount):'');
+      var what=c.kind==='transfer'?'Transfer':c.kind==='refund'?'Refund':c.kind==='color'?'Team colour':'Refund undone';
+      var det=c.kind==='transfer'?esc(c.from_name||'?')+' → '+esc(c.to_name||'?')+'<div class="small">'+esc(c.to_email||'')+'</div>':(c.amount!=null?naira(c.amount):'');   /* colour changes show their note below */
       return '<tr><td>'+esc(timeShort(c.created_at))+'</td><td>'+esc(what)+'</td><td class="small">'+esc(c.reference)+'</td><td>'+det+(c.reason?'<div class="small">'+esc(c.reason)+'</div>':'')+'</td><td>'+esc(c.by_name||'')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
   }).catch(function(e){var b=$('#chgBody');if(b)b.innerHTML='<div class="notice">'+esc(e.message||'Could not load.')+'</div>';});
@@ -972,6 +1009,7 @@ function fieldHtml(f,value,bind){
   var b=' data-bind="'+esc(bind)+'" data-type="'+f.type+'"';
   if(f.type===TA)return '<div class="'+cls+'">'+lab+'<textarea id="'+id+'"'+b+'>'+esc(value)+'</textarea>'+help+'</div>';
   if(f.type==='select')return '<div class="'+cls+'">'+lab+'<select id="'+id+'"'+b+'>'+f.options.map(function(o){return '<option value="'+esc(o[0])+'"'+(o[0]===value?' selected':'')+'>'+esc(o[1])+'</option>';}).join('')+'</select>'+help+'</div>';
+  if(f.type==='color')return '<div class="'+cls+'">'+lab+'<input id="'+id+'" type="color" value="'+esc(/^#[0-9a-f]{6}$/i.test(value)?value:'#888888')+'"'+b+' style="height:46px;padding:4px;max-width:120px">'+help+'</div>';
   if(f.type===NUM)return '<div class="'+cls+'">'+lab+'<input id="'+id+'" type="number" step="'+(f.step||'1')+'" value="'+esc(value)+'"'+b+'>'+help+'</div>';
   if(f.type===DT){
     var v='';if(value){var ms=Date.parse(value);if(!isNaN(ms))v=new Date(ms+3600000).toISOString().slice(0,16);}
@@ -1150,6 +1188,7 @@ function salesTopHtml(){
     '<div class="kpi"><b style="'+(notSent?'':'color:var(--ok)')+'">'+notSent+'</b><span>Emails not sent</span></div>'+(refundedN?'<div class="kpi"><b>'+refundedN+'</b><span>Refunded (not counted)</span></div>':'')+'</div>';
   var bk=Object.keys(by);
   if(bk.length)h+='<section class="card"><h3>By ticket type</h3><div class="grid two">'+bk.map(function(k){return '<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>'+esc(k)+'</span><b>'+by[k]+'</b></div>';}).join('')+'</div></section>';
+  h+=teamStripHtml(rows);
   return h;
 }
 function salesHtml(){
@@ -1163,18 +1202,18 @@ function salesHtml(){
     '<select id="salesFilter" style="max-width:210px" aria-label="Filter by check-in"><option value="all">Everyone</option><option value="none">Not yet checked in</option><option value="part">Partly checked in</option><option value="full">Fully used</option></select>'+
     '<button class="btn btn-line sm" type="button" id="salesRefresh">Refresh</button>'+(state.role==='owner'?'<button class="btn btn-line sm" type="button" data-act="changes-open">Ticket changes</button>':'')+(canCheckin()?'<button class="btn btn-red sm" type="button" data-act="scan-open"><span data-gt-icon="camera"></span> Scan ticket</button> <span class="help" id="gateSaved" style="align-self:center">'+gateSavedText()+'</span>':'')+(state.role==='owner'?'<button class="btn btn-ink sm" type="button" data-act="comp-open">+ Free ticket</button><button class="btn btn-ink sm" type="button" id="salesCsv">Download CSV</button><button class="btn btn-red sm" type="button" data-act="rc-open">Check against Paystack</button>':'')+'</div>';
   if(canCheckin())h+='<p class="help" style="margin:-4px 0 12px;font-size:13px;color:var(--muted)">At the gate: type or paste the buyer’s reference or ticket number, press Enter, then admit them. A ticket that is already used cannot be admitted again.</p>';
-  h+='<div class="table-wrap"><table><thead><tr><th>Gate</th><th>Date</th><th>Name</th><th>Phone</th><th>Ticket</th><th>Qty</th><th>People</th><th>Ticket no.</th>'+(d.financial?'<th>Paid</th>':'')+'<th>Email</th><th>Contact</th></tr></thead><tbody id="salesBody"></tbody></table></div>';
+  h+='<div class="table-wrap"><table><thead><tr><th>Gate</th><th>Date</th><th>Name</th><th>Phone</th><th>Ticket</th><th>Qty</th><th>People</th><th>Ticket no.</th><th>Team</th>'+(d.financial?'<th>Paid</th>':'')+'<th>Email</th><th>Contact</th></tr></thead><tbody id="salesBody"></tbody></table></div>';
   return h;
 }
 function salesRows(q){
   var f=state.salesFilter||'all',can=canCheckin(),financial=Boolean(state.sales.financial);
   var rows=(state.sales.sales||[]).filter(function(r){return saleMatches(r,q)&&(f==='all'||saleStatus(r)===f);});
-  if(!rows.length)return '<tr><td colspan="'+(financial?11:10)+'"><div class="empty">'+((q||f!=='all')?'Nobody matches that.':'No tickets yet.')+'</div></td></tr>';
+  if(!rows.length)return '<tr><td colspan="'+(financial?12:11)+'"><div class="empty">'+((q||f!=='all')?'Nobody matches that.':'No tickets yet.')+'</div></td></tr>';
   return rows.map(function(r){
     var dt=new Date(r.paid_at||r.created_at),st=saleStatus(r);
     var gate='<div style="white-space:nowrap">'+admitBadge(r)+(can?' <button type="button" class="btn sm '+(st==='full'||r.refunded_at?'btn-line':'btn-red')+'" data-act="gate" data-ref="'+esc(r.reference)+'">'+(st==='full'||r.refunded_at?'View':'Check in')+'</button>':'')+'</div>'+
       (r.checked_in_at?'<div class="small">'+esc(timeShort(r.checked_in_at))+(r.checked_in_by?' · '+esc(r.checked_in_by):'')+'</div>':'');
-    return '<tr'+(st==='full'?' class="row-used"':'')+'><td>'+gate+'</td><td>'+esc(isNaN(dt)?'':dt.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.phone)+'</td><td>'+esc(r.ticket_label||r.ticket_type)+(r.source==='complimentary'?' <span class="badge part">Free</span>':'')+'</td><td>'+esc(r.quantity||1)+'</td><td>'+saleTotal(r)+'</td><td><code>'+esc(r.ticket_number)+'</code></td>'+(financial?'<td>'+(r.source==='complimentary'?'Free':naira(r.amount))+'</td>':'')+'<td>'+(!r.email?'—':(r.email_sent?'<span class="badge ok">Sent</span>':'<span class="badge warn">Not sent</span>'))+'</td><td>'+esc(r.email)+'</td></tr>';
+    return '<tr'+(st==='full'?' class="row-used"':'')+'><td>'+gate+'</td><td>'+esc(isNaN(dt)?'':dt.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.phone)+'</td><td>'+esc(r.ticket_label||r.ticket_type)+(r.source==='complimentary'?' <span class="badge part">Free</span>':'')+'</td><td>'+esc(r.quantity||1)+'</td><td>'+saleTotal(r)+'</td><td><code>'+esc(r.ticket_number)+'</code></td><td>'+(r.team_color?swatch(r.team_color_hex)+' '+esc(r.team_color):'')+'</td>'+(financial?'<td>'+(r.source==='complimentary'?'Free':naira(r.amount))+'</td>':'')+'<td>'+(!r.email?'—':(r.email_sent?'<span class="badge ok">Sent</span>':'<span class="badge warn">Not sent</span>'))+'</td><td>'+esc(r.email)+'</td></tr>';
   }).join('');
 }
 function refreshSalesView(){
@@ -1218,7 +1257,7 @@ function gateModal(ref,problem){
     st==='part'?'<div class="banner warn">'+a+' of '+t+' already admitted'+last+'. '+left+' still to come in.</div>':
     '<div class="banner ok">Valid — nobody from this ticket has been admitted yet.</div>';
   var h='<h3>'+esc(r.name||'Ticket')+'</h3>'+banner+
-    '<dl class="kv"><dt>Ticket</dt><dd>'+esc(r.ticket_label||r.ticket_type)+(Number(r.quantity)>1?' × '+esc(r.quantity):'')+'</dd>'+
+    (r.team_color&&!r.refunded_at?teamBar(r):'')+'<dl class="kv"><dt>Ticket</dt><dd>'+esc(r.ticket_label||r.ticket_type)+(Number(r.quantity)>1?' × '+esc(r.quantity):'')+'</dd>'+(r.team_color?'<dt>Team</dt><dd>'+swatch(r.team_color_hex)+' <b>'+esc(r.team_color)+'</b></dd>':'')+
     '<dt>People</dt><dd>'+t+' ('+a+' admitted)</dd><dt>Phone</dt><dd>'+esc(r.phone)+'</dd>'+
     '<dt>Ticket no.</dt><dd>'+esc(r.ticket_number)+'</dd><dt>Reference</dt><dd>'+er+'</dd></dl>';
   if(can&&left>0&&!r.refunded_at){
@@ -1228,7 +1267,7 @@ function gateModal(ref,problem){
   if(state.role==='owner'&&a>0)h+='<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><span style="font-size:13px;font-weight:700">Admitted by mistake?</span><input type="number" id="undoCount" min="1" max="'+a+'" value="1" aria-label="How many to remove"><button class="btn btn-ghost sm danger" type="button" data-act="undo" data-ref="'+er+'">Remove from admitted</button></div>';
   if(state.role==='owner'&&r.source==='complimentary'&&a===0)h+='<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><span style="font-size:13px;font-weight:700">Issued by mistake?</span><button class="btn btn-ghost sm danger" type="button" data-act="comp-delete" data-ref="'+er+'">Delete this free pass</button></div>';
   if(can)h+='<div class="row"><button class="btn btn-line sm" type="button" data-act="scan-open"><span data-gt-icon="camera"></span> Scan next ticket</button>'+(r.email?'<button class="btn btn-line sm" type="button" data-act="ticket-resend" data-ref="'+er+'"><span data-gt-icon="message"></span> Resend ticket to '+esc(r.email)+'</button>':'')+'</div>';
-  if(state.role==='owner')h+='<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><span style="font-size:13px;font-weight:700">Manage this ticket</span>'+(r.refunded_at?'<button class="btn btn-line sm" type="button" data-act="refund-undo" data-ref="'+er+'">Undo refund</button>':'<button class="btn btn-line sm" type="button" data-act="transfer-open" data-ref="'+er+'">Transfer to someone else</button><button class="btn btn-ghost sm danger" type="button" data-act="refund-open" data-ref="'+er+'">Refund…</button>')+'<button class="btn btn-ghost sm" type="button" data-act="changes-open" data-ref="'+er+'">Change log</button></div>';
+  if(state.role==='owner')h+='<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><span style="font-size:13px;font-weight:700">Manage this ticket</span>'+(r.refunded_at?'<button class="btn btn-line sm" type="button" data-act="refund-undo" data-ref="'+er+'">Undo refund</button>':'<button class="btn btn-line sm" type="button" data-act="transfer-open" data-ref="'+er+'">Transfer to someone else</button><button class="btn btn-ghost sm danger" type="button" data-act="refund-open" data-ref="'+er+'">Refund…</button>')+'<button class="btn btn-ghost sm" type="button" data-act="changes-open" data-ref="'+er+'">Change log</button>'+colorSetHtml(r)+'</div>';
   h+='<div class="row"><button class="btn btn-ghost sm" type="button" data-act="history" data-ref="'+er+'">Show history</button></div><ul class="hist" id="gateHistory"></ul>';
   openModal(h);
   var c=$('#gateCount');if(c){c.focus();c.select();}else{var b=$('#gateAdmit');if(b)b.focus();}
@@ -2158,6 +2197,8 @@ function handleAct(t){
   if(a==='qr-resume'){window.scrollTo(0,0);qrLoop(parseInt(t.dataset.id,10),parseInt(t.dataset.total,10)||0);return;}
   if(a==='ticket-resend'){ticketResend(ref,t);return;}
   if(a==='proof-fill'){proofFill(t);return;}
+  if(a==='colors-assign'){colorsAssign(t);return;}
+  if(a==='color-set'){colorSet(ref,t);return;}
   if(a==='vendors-refresh'){loadVendors();return;}
   if(a==='vendor-open'){vendorOpen(t.dataset.id);return;}
   if(a==='vendor-set'){var vs=t.dataset.status,vm=($('#vMsg')||{}).value||'';vendorApply(t.dataset.id,{status:vs,message:vm,notify:true},vs==='approved'?'Approved':vs==='rejected'?'Rejected':'Moved back to waiting');return;}

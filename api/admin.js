@@ -19,7 +19,7 @@ import {
 import { supabaseConfigured, supabaseUrl, sb } from './_lib/supabase.js';
 import {
   getContent, saveContent, listSales, getTicketMap, recordSale, markQrSent, createSignedUpload, deleteMedia, MEDIA_BUCKET,
-  currentEvent, currentEventId, listEvents
+  currentEvent, currentEventId, listEvents, assignMissingColors, teamColorSettings, colorsReady
 } from './_lib/store.js';
 import { slugEvent, eventFilter, eventStamp, opsReady } from './_lib/edition.js';
 import { sendMail, simpleMail } from './_lib/mail.js';
@@ -742,6 +742,28 @@ export default async function handler(req, res) {
       const content = await getContent();
       const sponsors = ((content.sponsors && content.sponsors.groups) || []).reduce((t, g) => t + ((g && g.items) || []).filter((i) => i && (i.name || i.image)).length, 0);
       return res.status(200).json({ event: evt, tickets: sum((s) => Number(s.quantity) || 1), people: sum((s) => Number(s.admits_total) || 1), admitted: sum((s) => Number(s.admitted_count) || 0), photos, vendors, sponsors });
+    }
+
+    /* ---- team colours ---- */
+    if (action === 'colors-assign' && req.method === 'POST') {
+      try {
+        return res.status(200).json({ ok: true, ...(await assignMissingColors(await pickEvent(req))) });
+      } catch (e) { return res.status(400).json({ message: e.message || 'Could not assign colours.' }); }
+    }
+    if (action === 'ticket-color' && req.method === 'POST') {
+      const b = await readBody(req);
+      const reference = String(b.reference || '');
+      if (!REF_OK.test(reference)) return res.status(400).json({ message: 'That ticket was not found.' });
+      if (!(await colorsReady())) return res.status(503).json({ message: OPS_MESSAGE });
+      const settings = await teamColorSettings();
+      const pick = settings.items.find((i) => i.name.toLowerCase() === String(b.color || '').trim().toLowerCase());
+      if (!pick) return res.status(400).json({ message: 'Choose one of the colours set for this event.' });
+      const sale = await gate.getSale(reference);
+      if (!sale) return res.status(404).json({ message: 'That ticket was not found.' });
+      const rows = await sb('/rest/v1/ticket_sales?reference=eq.' + encodeURIComponent(reference), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { team_color: pick.name, team_color_hex: pick.hex } });
+      if (await opsReady()) await logTicketChange(sale, 'color', { reason: 'Team colour: ' + (sale.team_color || 'none') + ' → ' + pick.name });
+      await sec.audit(req, who.name, role, 'team_color_changed', reference + ' · ' + (sale.team_color || 'none') + ' → ' + pick.name);
+      return res.status(200).json({ ok: true, sale: rows && rows[0] });
     }
 
     if (action === 'events' && req.method === 'GET') {

@@ -142,13 +142,15 @@
   var t=new URLSearchParams(location.search).get('t')||'';
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function fail(m){intro.textContent='';card.innerHTML='<p style="font-weight:800;color:var(--red)">'+esc(m)+'</p><p><a class="btn btn-red" href="/find-ticket">Find my ticket</a></p>';}
+  function readable(h){h=/^#[0-9a-f]{6}$/i.test(h||'')?h:'#888888';return (0.299*parseInt(h.substr(1,2),16)+0.587*parseInt(h.substr(3,2),16)+0.114*parseInt(h.substr(5,2),16))>150?'#1C1410':'#fff';}
+  function colorBar(d){if(!d.color||!d.color.name)return '';return '<div style="background:'+esc(d.color.hex)+';color:'+readable(d.color.hex)+';border-radius:14px;padding:12px;margin:12px auto 10px;max-width:260px"><div style="font-size:12px;letter-spacing:.08em;font-weight:700">YOUR TEAM COLOUR</div><div style="font-size:26px;font-weight:800;line-height:1.2">'+esc(String(d.color.name).toUpperCase())+'</div></div>';}
   function render(d){
     intro.textContent='Show this QR code at the entrance. Turn your screen brightness up so it scans quickly.';
     var status='';
     if(d.admitted>=d.people)status='<p style="margin:14px 0 0;font-weight:800;color:var(--red)">All '+esc(d.people)+(d.people===1?' person has':' people have')+' already been admitted with this ticket.</p>';
     else if(d.admitted>0)status='<p style="margin:14px 0 0;font-weight:800;color:#8A5A00">'+esc(d.admitted)+' of '+esc(d.people)+' people already admitted.</p>';
     card.innerHTML='<img src="'+esc(d.qr)+'" alt="Your ticket QR code" width="260" height="260" style="width:min(260px,70vw);height:auto;background:#fff;padding:8px;border-radius:12px;border:1px solid var(--line)">'+
-      '<h2 class="display" style="font-size:24px;margin:18px 0 4px">'+esc(d.name)+'</h2>'+
+      '<h2 class="display" style="font-size:24px;margin:18px 0 4px">'+esc(d.name)+'</h2>'+colorBar(d)+
       '<p style="margin:0;font-weight:800">'+(d.quantity>1?esc(d.quantity)+' × ':'')+esc(d.ticket)+'</p>'+
       '<p style="margin:6px 0 0">'+(d.people>1?'Admits '+esc(d.people)+' people':'Admits 1 person')+'</p>'+
       '<p style="margin:6px 0 0;font-size:14px;opacity:.75">Ticket number: <b style="user-select:all">'+esc(d.ticketNumber)+'</b></p>'+status+
