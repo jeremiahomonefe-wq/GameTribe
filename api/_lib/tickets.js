@@ -188,20 +188,48 @@ export async function sendTicketsEmail({ to, name, items, origin = '', subject, 
     const colorBlock = it.color && it.color.name
       ? '<div style="background:' + escapeHtml(it.color.hex) + ';color:' + readableOn(it.color.hex) + ';border-radius:10px;padding:12px 14px;margin:12px 0;text-align:center"><div style="font-size:12px;letter-spacing:.08em;font-weight:700;opacity:.9">YOUR TEAM COLOUR</div><div style="font-size:26px;font-weight:800;line-height:1.2">' + escapeHtml(String(it.color.name).toUpperCase()) + '</div></div>' + (colorNote ? '<div style="font-size:13px;margin:-4px 0 8px">' + escapeHtml(colorNote) + '</div>' : '')
       : '';
+
+        const merchBlock = it.color && it.color.name
+      ? `
+        <div style="background:#FFF6E5;border:1px solid #E8342A;border-radius:12px;padding:18px 16px;margin:14px 0;text-align:center;">
+          <h3 style="color:#E8342A;margin:0 0 10px;font-size:18px;">
+            REP YOUR TEAM COLOUR!
+          </h3>
+          <p style="font-size:14px;line-height:1.6;color:#1C1410;margin:0 0 16px;">
+            Now that you've been assigned to Team ${escapeHtml(String(it.color.name).toUpperCase())}, head over to the Game Tribe merch page and shop for merchandise that matches your team colour.
+          </p>
+          <a href="https://www.gametribeng.com/merch"
+            style="display:inline-block;background:#E8342A;color:#FFF6E5;text-decoration:none;padding:13px 24px;border-radius:8px;font-weight:bold;font-size:14px;">
+            SHOP YOUR TEAM COLOUR
+          </a>
+        </div>
+        `
+      : ''; 
+        
+
     blocks.push(`
       <div style="border:2px solid #1C1410;border-radius:14px;padding:14px 16px;margin:14px 0;">
         <strong>${escapeHtml(order)}</strong><br>
         ${admits > 1 ? 'People admitted: ' + escapeHtml(admits) + '<br>' : ''}
         Ticket Number: ${escapeHtml(number)}
         ${colorBlock}
+        ${merchBlock}
         ${showRef ? '<br>Reference: ' + escapeHtml(it.reference) : ''}
         ${qrNote}
         ${link ? '<div style="text-align:center;font-size:13px"><a href="' + escapeHtml(link) + '">Open this ticket online</a></div>' : ''}
       </div>`);
     textBlocks.push(
       'Ticket: ' + order + '\n' + (admits > 1 ? 'People admitted: ' + admits + '\n' : '') +
-      'Ticket Number: ' + number + (showRef ? '\nReference: ' + it.reference : '') + (it.color && it.color.name ? '\nYOUR TEAM COLOUR: ' + String(it.color.name).toUpperCase() + (colorNote ? '\n' + colorNote : '') : '') + (link ? '\nOpen your ticket (with QR code): ' + link : '')
-    );
+      'Ticket Number: ' + number +
+      (showRef ? '\nReference: ' + it.reference : '') +
+      (it.color && it.color.name
+        ? '\nYOUR TEAM COLOUR: ' + String(it.color.name).toUpperCase() +
+          (colorNote ? '\n' + colorNote : '') +
+          '\n\nREP YOUR TEAM COLOUR!' +
+          '\nShop for merchandise that matches your assigned team colour.' +
+          '\nVisit: https://www.gametribeng.com/merch'
+        : '') +
+      (link ? '\nOpen your ticket (with QR code): ' + link : '')    );
   });
 
   const first = items[0];
