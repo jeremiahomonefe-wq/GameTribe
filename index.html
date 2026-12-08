@@ -329,7 +329,7 @@ a{color:inherit}
 .tk-overlay>[role=dialog]{overflow:clip!important}.tk-overlay.tk-wide>[role=dialog]{width:min(100%,980px)!important}
 #tkCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;align-items:start}
 .tk-card{border:2px solid rgba(28,20,16,.15);border-radius:16px;overflow:hidden;background:#fff;color:var(--ink)}.tk-card.on{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}.tk-card img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}.tk-body{padding:14px}.tk-card h4{margin:6px 0 0;font-size:17px}.tk-price{font-size:22px;font-weight:900}.tk-price s{font-size:14px;opacity:.6}.tk-card ul{list-style:none;padding:0;margin:10px 0;line-height:1.9;font-size:14px}.tk-badge{display:inline-block;background:var(--ink);color:#fff;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:800;margin-right:8px}.tk-more{border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 0 8px}.tk-pick{width:100%;margin-top:10px}
-.tk-day{background:#FFF1C9}.tk-night{background:#ECE3FF}.tk-red{background:#FFE3E0}.tk-green{background:#E2F6E5}.tk-bar .tk-qty{margin-bottom:8px}.tk-qty[hidden]{display:none}
+.tk-day{background:#FFF1C9}.tk-night{background:#ECE3FF}.tk-red{background:#FFE3E0}.tk-green{background:#E2F6E5}.tk-bar .tk-qty{margin-bottom:8px}.tk-qty[hidden],#ticketSummary[hidden],#ticketQtyHint[hidden]{display:none!important}
 .tk-qty{display:flex;align-items:center;gap:10px}.tk-qty b{margin-right:auto}.tk-qty button{width:42px;height:42px;border-radius:50%;border:1.5px solid rgba(28,20,16,.25);background:#fff;color:var(--ink);font-size:22px;cursor:pointer}
 .tk-bar{position:sticky;bottom:0;background:var(--cream);padding:12px 0 calc(16px + env(safe-area-inset-bottom,0px));margin-top:12px}.tk-actions{display:flex;gap:10px;margin-top:10px}.tk-actions #tkNext,#tkPayWrap{flex:1}.tk-actions [hidden]{display:none!important}
 .tk-err{display:block;color:#8d251d;font-size:12px;margin-top:4px}#tkReview{margin-bottom:14px;line-height:1.7}#tkReview button{border:0;background:none;color:var(--red);text-decoration:underline;cursor:pointer;font:inherit}
@@ -1720,6 +1720,17 @@ document.querySelectorAll('.video-card').forEach(function(card){
     tkEl('tkNext').hidden=TK_STEP===3||(sold&&TK_STEP===2);
     tkEl('tkNext').textContent=sold?'Join waitlist':'Continue';
     tkEl('tkPayWrap').hidden=TK_STEP!==3;
+    var closed=!Array.prototype.some.call(sel.options,function(o){return TICKET_SETTINGS[o.value];});
+    tkEl('ticketSummary').hidden=closed;
+    document.querySelector('.tk-prog').style.display=closed?'none':'';
+    tkEl('ticketQtyHint').hidden=closed;
+    if(closed){
+      TK_STEP=1;
+      Array.prototype.forEach.call(document.querySelectorAll('#ticketPurchaseForm [data-step]'),function(d){d.hidden=d.getAttribute('data-step')!=='1';});
+      tkEl('tkCards').innerHTML='<div style="grid-column:1/-1;text-align:center;padding:36px 12px"><h4 style="font-size:20px;margin:0 0 8px">Tickets are not on sale right now</h4><p>Please check back soon.</p></div>';
+      qty.hidden=true;tkEl('tkBack').hidden=true;tkEl('tkNext').hidden=true;tkEl('tkPayWrap').hidden=true;
+      return;
+    }
     tkPayLabel();
     if(TK_STEP===3)tkEl('tkReview').innerHTML='<b>'+getTicketQty()+' \u00D7 '+tkSafe(tkName(sel.options[sel.selectedIndex]))+'</b> <button type="button" data-go="1">Edit</button><br>'+['ticketName','ticketEmail','ticketPhone'].map(function(i){return tkSafe(tkEl(i).value);}).join('<br>')+' <button type="button" data-go="2">Edit</button>';
   }
