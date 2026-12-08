@@ -11,18 +11,26 @@ import { escapeHtml } from './tickets.js';
 const scrypt = promisify(crypto.scrypt);
 const enc = encodeURIComponent;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LIST_FIELDS = 'id,email,name,role,status,invited_at,activated_at,last_login_at,invite_expires_at';
+const LIST_FIELDS = 'id,email,name,role,status,invited_at,activated_at,last_login_at,invite_expires_at,access_ends';
 
 export const INVITE_HOURS = 72;
 
 export const ROLES = {
+  manager: {
+    label: 'Event manager',
+    blurb: 'Can do the work of every team role. No revenue, event or ticket settings, or team management.'
+  },
+  sponsors: {
+    label: 'Sponsors & vendors',
+    blurb: 'Can edit the sponsor list and handle vendor applications.'
+  },
   sales: {
     label: 'Customer support',
     blurb: 'Can find ticket holders and resend tickets. Payment amounts are hidden.'
   },
   tickets: {
-    label: 'Ticket in charge',
-    blurb: 'Can find ticket holders and check people in at the gate. Payment amounts are hidden.'
+    label: 'Gate lead',
+    blurb: 'Can find ticket holders, check people in and resend tickets. Payment amounts are hidden.'
   },
   gate: {
     label: 'Gate team',
@@ -45,6 +53,14 @@ export const ROLES = {
     blurb: 'Can view attendee and product statistics, without payment amounts or revenue.'
   }
 };
+
+/* A member can hold several roles, stored as "merch,communications". */
+export const roleList = (r) => String(r || '').split(',').filter((k) => Object.prototype.hasOwnProperty.call(ROLES, k));
+export const roleLabels = (r) => roleList(r).map((k) => ROLES[k].label).join(', ');
+export const cleanRoles = (r) => [...new Set(roleList(Array.isArray(r) ? r.join(',') : r))].join(',');
+/* access_ends is the last day of access (Nigerian time); empty means no end date. */
+export const accessEnded = (m) => Boolean(m && m.access_ends && Date.now() > Date.parse(m.access_ends + 'T23:59:59+01:00'));
+export const cleanDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(Date.parse(d)) ? String(d) : null);
 
 export const normEmail = (e) => String(e || '').trim().toLowerCase();
 export const validEmail = (e) => e.length <= 254 && /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(e);
@@ -103,11 +119,11 @@ export async function findByInvite(token) {
   return m;
 }
 
-export async function createMember({ email, name, role, invite }) {
+export async function createMember({ email, name, role, invite, accessEnds }) {
   const rows = await sb('/rest/v1/team_members', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: { email, name, role, status: 'invited', invite_token_hash: invite.hash, invite_expires_at: invite.expires }
+    body: { email, name, role, status: 'invited', invite_token_hash: invite.hash, invite_expires_at: invite.expires, ...(accessEnds ? { access_ends: accessEnds } : {}) }
   });
   return rows && rows[0];
 }
@@ -135,6 +151,7 @@ export const activate = (id, passwordHash) =>
   });
 
 export const setRole = (id, role) => patch(id, { role });
+export const setAccessEnds = (id, date) => patch(id, { access_ends: date });
 export const touchLogin = (id) => patch(id, { last_login_at: new Date().toISOString() });
 
 export async function removeMember(id) {
@@ -146,8 +163,8 @@ export const isMemberId = (id) => UUID.test(String(id || ''));
 export async function sendInviteEmail({ to, name, role, link, reset }) {
   if (!process.env.RESEND_API_KEY) throw new Error('RESEND_API_KEY is not configured.');
   if (!process.env.RESEND_FROM_EMAIL) throw new Error('RESEND_FROM_EMAIL is not configured.');
-  const label = (ROLES[role] && ROLES[role].label) || role;
-  const blurb = (ROLES[role] && ROLES[role].blurb) || '';
+  const label = roleLabels(role) || role;
+  const blurb = roleList(role).map((k) => ROLES[k].blurb).join(' ');
   const who = name || 'there';
   const lead = reset
     ? 'You asked for a new password for the Game Tribe admin.'

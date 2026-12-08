@@ -325,6 +325,12 @@ a{color:inherit}
 .vendor-whatsapp-btn{display:block;width:100%;background:#25D366;color:#fff;font-weight:800;font-size:15px;padding:13px;border-radius:999px;text-decoration:none;text-align:center}
 #ticketPurchaseForm input,#ticketPurchaseForm select{font:inherit;font-weight:600;border:1.5px solid rgba(28,20,16,.25);border-radius:12px;background:#fff;color:var(--ink)}
 #ticketPurchaseForm label{color:var(--ink)}
+.tk-prog{display:flex;gap:6px;list-style:none;margin:0 0 14px;padding:0}.tk-prog li{flex:1;border-top:4px solid rgba(28,20,16,.15);padding-top:6px;font-size:12px;font-weight:800}.tk-prog li.on{border-color:var(--red)}
+.tk-card{display:block;width:100%;text-align:left;margin:0 0 10px;padding:14px;border:2px solid rgba(28,20,16,.18);border-radius:14px;background:#fff;color:var(--ink);font:inherit;cursor:pointer}.tk-card[aria-checked=true]{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}.tk-card b{display:flex;justify-content:space-between;gap:10px}.tk-card small{display:block;margin-top:4px}
+.tk-qty{display:flex;align-items:center;gap:10px}.tk-qty b{margin-right:auto}.tk-qty button{width:42px;height:42px;border-radius:50%;border:1.5px solid rgba(28,20,16,.25);background:#fff;color:var(--ink);font-size:22px;cursor:pointer}
+.tk-bar{position:sticky;bottom:0;background:var(--cream);padding:12px 0 calc(16px + env(safe-area-inset-bottom,0px));margin-top:12px}.tk-actions{display:flex;gap:10px;margin-top:10px}.tk-actions #tkNext,#tkPayWrap{flex:1}.tk-actions [hidden]{display:none!important}
+.tk-err{display:block;color:#8d251d;font-size:12px;margin-top:4px}#tkReview{margin-bottom:14px;line-height:1.7}#tkReview button{border:0;background:none;color:var(--red);text-decoration:underline;cursor:pointer;font:inherit}
+@media(max-width:600px){.tk-overlay{padding:0!important}.tk-overlay>[role=dialog]{border-radius:0!important;min-height:100%;overflow:visible!important}}
 #ticketPayButton:disabled{opacity:.65;cursor:not-allowed}
 .qty-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .qty-quick button{border:1.5px solid rgba(28,20,16,.25);border-radius:999px;background:#fff;color:var(--ink);font:800 14px var(--body);padding:8px 16px;min-width:46px;cursor:pointer}
@@ -903,24 +909,25 @@ a{color:inherit}
 </div>
 
 
-<div id="ticketPurchaseOverlay" onclick="if(event.target===this) closeTicketModal()" aria-hidden="true" style="display:none;position:fixed;inset:0;z-index:130;padding:20px;overflow-y:auto;background:rgba(21,16,11,.82);backdrop-filter:blur(3px);align-items:center;justify-content:center;">
+<div id="ticketPurchaseOverlay" class="tk-overlay" onclick="if(event.target===this) closeTicketModal()" aria-hidden="true" style="display:none;position:fixed;inset:0;z-index:130;padding:20px;overflow-y:auto;background:rgba(21,16,11,.82);backdrop-filter:blur(3px);align-items:center;justify-content:center;">
   <div role="dialog" aria-modal="true" aria-labelledby="ticketPurchaseTitle" style="width:min(100%,560px);margin:auto;color:var(--ink);background:var(--cream);border-radius:24px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:24px;color:var(--cream);background:var(--red);"><div><h2 id="ticketPurchaseTitle" style="font-family:var(--display);font-size:24px;line-height:1.05;text-transform:uppercase;margin:0;">RESERVE YOUR SPOT</h2><p style="margin:7px 0 0;font-size:13px;">Choose a ticket, then pay securely with Paystack.</p></div><button type="button" onclick="closeTicketModal()" aria-label="Close ticket reservation" style="background:none;color:var(--cream);border:0;font-size:30px;cursor:pointer;">×</button></div>
-    <form id="ticketPurchaseForm" style="padding:22px 24px 26px;">
-      <label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Full name<input id="ticketName" type="text" autocomplete="name" required style="width:100%;margin-top:6px;padding:12px;"></label>
+    <form id="ticketPurchaseForm" novalidate style="padding:18px 20px 0;">
+<ol class="tk-prog"><li>Tickets</li><li>Details</li><li>Pay</li></ol>
+<div data-step="1"><div hidden><label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Ticket type<select id="ticketType" style="width:100%;margin-top:6px;padding:12px;"><option value="sponsored_single">Sponsored Tickets — Single · ₦3,000</option><option value="wave_single">First Wave — Single · ₦7,000</option><option value="wave_group">First Wave — Group of 4 · ₦26,000</option></select></label>
+      </div><div id="tkCards" role="radiogroup" aria-label="Ticket type"></div>
+<div class="tk-qty"><b>Quantity</b><button type="button" data-d="-1" aria-label="Fewer tickets">−</button><input id="ticketQty" type="number" min="1" max="50" step="1" value="1" inputmode="numeric" aria-label="Number of tickets" style="width:70px;padding:10px;text-align:center;"><button type="button" data-d="1" aria-label="More tickets">+</button></div>
+<div id="ticketQtyQuick" hidden></div><p class="qty-hint" id="ticketQtyHint"></p></div>
+<div data-step="2" hidden><label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Full name<input id="ticketName" type="text" autocomplete="name" required style="width:100%;margin-top:6px;padding:12px;"></label>
       <label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Email address<input id="ticketEmail" type="email" autocomplete="email" required style="width:100%;margin-top:6px;padding:12px;"></label>
       <label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Phone number<input id="ticketPhone" type="tel" autocomplete="tel" required style="width:100%;margin-top:6px;padding:12px;"></label>
-      <label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Ticket type<select id="ticketType" style="width:100%;margin-top:6px;padding:12px;"><option value="sponsored_single">Sponsored Tickets — Single · ₦3,000</option><option value="wave_single">First Wave — Single · ₦7,000</option><option value="wave_group">First Wave — Group of 4 · ₦26,000</option></select></label>
-      <div style="margin:10px 0;"><label for="ticketCoupon" style="display:block;font-size:12px;font-weight:700;">Have a promo code?</label><div style="display:flex;gap:8px;margin-top:6px;"><input id="ticketCoupon" type="text" maxlength="32" autocomplete="off" placeholder="Enter coupon code" style="min-width:0;flex:1;padding:12px;text-transform:uppercase;"><button id="ticketCouponApply" type="button" class="btn btn-outline sm" style="white-space:nowrap;">Apply</button></div><div id="ticketCouponStatus" aria-live="polite" style="margin-top:6px;font-size:12px;font-weight:700;"></div></div>
-      <div style="margin:10px 0;"><div style="font-size:12px;font-weight:700;">How many tickets?</div>
-<div class="qty-quick" id="ticketQtyQuick"></div>
-<input id="ticketQty" type="number" min="1" max="50" step="1" value="1" inputmode="numeric" aria-label="Number of tickets" style="width:100%;margin-top:8px;padding:12px;">
-<p class="qty-hint" id="ticketQtyHint">Need more than 10? Type the number above.</p>
-<div class="ticket-summary" id="ticketSummary" aria-live="polite"></div></div>
-<div id="ticketWaitBox" style="display:none;margin:10px 0;padding:14px;border-radius:12px;background:#FFF1C9;font-size:13px;font-weight:700;line-height:1.5;"><div>This ticket is sold out. Fill in your name, email and phone above and we will email you if tickets become available.</div><button type="button" id="ticketWaitBtn" style="width:100%;margin-top:10px;padding:12px;border:0;border-radius:999px;background:#1C1410;color:#FFF6E5;font-weight:800;cursor:pointer;">Join the waitlist</button></div>
-<button id="ticketPayButton" type="submit" class="btn btn-red" style="width:100%;margin-top:14px;padding:14px;">Proceed to Payment</button>
-      <div id="ticketStatus" role="status" style="margin-top:14px;font-size:13px;"></div>
-    </form>
+      <p class="qty-hint">Your ticket will be sent to this email.</p><div id="ticketWaitBox" style="display:none;margin:10px 0;padding:14px;border-radius:12px;background:#FFF1C9;font-size:13px;font-weight:700;line-height:1.5;"><div>This ticket is sold out. Fill in your name, email and phone and we will email you if tickets become available.</div><button type="button" id="ticketWaitBtn" style="width:100%;margin-top:10px;padding:12px;border:0;border-radius:999px;background:#1C1410;color:#FFF6E5;font-weight:800;cursor:pointer;">Join the waitlist</button></div>
+</div>
+<div data-step="3" hidden><div id="tkReview"></div><details><summary>Have a code?</summary><div style="margin:10px 0;"><label for="ticketCoupon" style="display:block;font-size:12px;font-weight:700;">Have a promo code?</label><div style="display:flex;gap:8px;margin-top:6px;"><input id="ticketCoupon" type="text" maxlength="32" autocomplete="off" placeholder="Enter coupon code" style="min-width:0;flex:1;padding:12px;text-transform:uppercase;"><button id="ticketCouponApply" type="button" class="btn btn-outline sm" style="white-space:nowrap;">Apply</button></div><div id="ticketCouponStatus" aria-live="polite" style="margin-top:6px;font-size:12px;font-weight:700;"></div></div>
+      </details></div>
+<div class="tk-bar"><div class="ticket-summary" id="ticketSummary" aria-live="polite"></div><div id="ticketStatus" role="status"></div>
+<div class="tk-actions"><button type="button" id="tkBack" class="btn btn-outline">Back</button><button type="button" id="tkNext" class="btn btn-red">Continue</button><div id="tkPayWrap"><button id="ticketPayButton" type="submit" class="btn btn-red" style="width:100%;margin-top:14px;padding:14px;">Pay</button></div></div></div>
+</form>
   </div>
 </div>
 
@@ -932,6 +939,7 @@ a{color:inherit}
     <div class="ticket-result-icon" aria-hidden="true">✓</div>
     <h2 id="ticketSuccessTitle">YOU'RE IN!</h2>
     <p id="successTicketText">Your payment has been confirmed and your Game Tribe Fest ticket has been created.</p>
+    <p>Next: check your email for your ticket and show it at the gate.</p>
 
     <div class="ticket-number-box">
       <small>Your Ticket Number</small>
@@ -1537,6 +1545,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
   function updateTicketSummary(){
     var box=document.getElementById('ticketSummary'),sel=document.getElementById('ticketType');
     if(!box||!sel) return;
+    setTimeout(tkRender,0);
     var ticket=TICKET_SETTINGS[sel.value],qty=getTicketQty(),cur=document.getElementById('ticketQty').value.trim();
     Array.prototype.forEach.call(document.querySelectorAll('#ticketQtyQuick button'),function(b){
       b.className=(String(qty)===b.getAttribute('data-q'))?'on':'';
@@ -1603,7 +1612,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
 
   function openTicketModal(){
     var modal=document.getElementById('ticketPurchaseOverlay');
-    modal.style.display='flex';
+    modal.style.display='flex';tkRender();
     modal.setAttribute('aria-hidden','false');
     document.body.style.overflow='hidden';
     loadAvailability();
@@ -1632,6 +1641,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
   }
 
   function showTicketSuccess(order,email){
+    tkGo(1);
     var modal=document.getElementById('ticketSuccessOverlay');
     document.getElementById('successTicketNumber').textContent=order.ticketNumber||'-';
     document.getElementById('successTicketEmail').textContent=email||'your email address';
@@ -1676,6 +1686,59 @@ document.querySelectorAll('.video-card').forEach(function(card){
     }
   });
 
+
+  var TK_STEP=1;
+  function tkEl(i){return document.getElementById(i);}
+  function tkSafe(v){return String(v).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';';});}
+  function tkName(o){return o?o.text.split(' \u00B7 ')[0]:'';}
+  function tkTotal(){var id=tkEl('ticketType').value,q=getTicketQty(),t=TICKET_SETTINGS[id];if(!t)return 0;var c=ACTIVE_COUPON&&ACTIVE_COUPON.ticketType===id&&ACTIVE_COUPON.quantity===q?ACTIVE_COUPON:null;return (c?c.finalUnitPrice:t.price)*q;}
+  function tkRender(){
+    var sel=tkEl('ticketType');if(!sel||!tkEl('tkCards'))return;
+    var focused=document.activeElement&&document.activeElement.getAttribute('data-id');
+    tkEl('tkCards').innerHTML=Array.prototype.map.call(sel.options,function(o){
+      var t=TICKET_SETTINGS[o.value];if(!t)return '';var a=availFor(o.value),n=t.admits||1;
+      return '<button type="button" class="tk-card" role="radio" aria-checked="'+(o.value===sel.value)+'" data-id="'+tkSafe(o.value)+'"><b><span>'+tkSafe(tkName(o))+'</span><span>'+ticketMoney(t.price)+'</span></b><small>Play by day + Rave by night \u00B7 admits '+n+(n>1?' people':' person')+'</small>'+(a.soldOut?'<small><b>Sold out \u00B7 Join waitlist</b></small>':(a.left!==null&&a.left<=SHOW_LEFT_BELOW?'<small><b>Only '+a.left+' left</b></small>':''))+'</button>';
+    }).join('');
+    if(focused){var f=tkEl('tkCards').querySelector('[data-id="'+focused+'"]');if(f)f.focus();}
+    var sold=availFor(sel.value).soldOut;
+    Array.prototype.forEach.call(document.querySelectorAll('#ticketPurchaseForm [data-step]'),function(d){d.hidden=Number(d.getAttribute('data-step'))!==TK_STEP;});
+    Array.prototype.forEach.call(document.querySelectorAll('.tk-prog li'),function(l,i){l.className=i<TK_STEP?'on':'';});
+    tkEl('tkBack').hidden=TK_STEP===1;
+    tkEl('tkNext').hidden=TK_STEP===3||(sold&&TK_STEP===2);
+    tkEl('tkNext').textContent=sold?'Join waitlist':'Continue';
+    tkEl('tkPayWrap').hidden=TK_STEP!==3;
+    tkPayLabel();
+    if(TK_STEP===3)tkEl('tkReview').innerHTML='<b>'+getTicketQty()+' \u00D7 '+tkSafe(tkName(sel.options[sel.selectedIndex]))+'</b> <button type="button" data-go="1">Edit</button><br>'+['ticketName','ticketEmail','ticketPhone'].map(function(i){return tkSafe(tkEl(i).value);}).join('<br>')+' <button type="button" data-go="2">Edit</button>';
+  }
+  function tkPayLabel(){var b=tkEl('ticketPayButton');if(b&&!b.disabled){var t=tkTotal();b.textContent=t?'Pay '+ticketMoney(t):'Get free ticket';}}
+  function tkGo(n){TK_STEP=n;showTicketStatus('');tkRender();}
+  function tkValid(){
+    var ok=true;
+    [['ticketName',/\S{2,}/,'Enter your full name.'],['ticketEmail',/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,'Enter a valid email address.'],['ticketPhone',/^\+?[\d\s()-]{7,}$/,'Enter a valid phone number.']].forEach(function(r){
+      var el=tkEl(r[0]),old=el.parentNode.querySelector('.tk-err');if(old)old.remove();
+      var good=r[1].test(el.value.trim());el.setAttribute('aria-invalid',!good);
+      if(!good){el.insertAdjacentHTML('afterend','<span class="tk-err">'+r[2]+'</span>');if(ok)el.focus();ok=false;}
+    });
+    return ok;
+  }
+  function tkNextStep(){
+    if(TK_STEP===1){var q=getTicketQty(),a=availFor(tkEl('ticketType').value);if(!a.soldOut&&(!q||(a.left!==null&&q>a.left)))return showTicketStatus('Please choose an available quantity.',true);tkGo(2);}
+    else if(TK_STEP===2&&!availFor(tkEl('ticketType').value).soldOut&&tkValid())tkGo(3);
+  }
+  tkEl('ticketPurchaseForm').addEventListener('submit',function(e){if(TK_STEP<3){e.preventDefault();e.stopImmediatePropagation();tkNextStep();}},true);
+  tkEl('ticketPurchaseForm').addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;
+    if(b.id==='tkNext')tkNextStep();
+    else if(b.id==='tkBack')tkGo(TK_STEP-1);
+    else if(b.dataset.go)tkGo(Number(b.dataset.go));
+    else if(b.dataset.d)setTicketQty(Math.min(TICKET_MAX_QTY,Math.max(1,(getTicketQty()||1)+Number(b.dataset.d))));
+    else if(b.dataset.id){var s=tkEl('ticketType');s.value=b.dataset.id;s.dispatchEvent(new Event('change',{bubbles:true}));updateTicketSummary();}
+  });
+  ['ticketName','ticketEmail','ticketPhone'].forEach(function(i){
+    try{tkEl(i).value=sessionStorage.getItem(i)||'';}catch(e){}
+    tkEl(i).addEventListener('input',function(){try{sessionStorage.setItem(i,this.value);}catch(e){}});
+  });
+
   document.getElementById('ticketPurchaseForm').addEventListener('submit',function(event){
     event.preventDefault();
 
@@ -1708,7 +1771,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
     function startPayment(hold){
     if(hold&&hold.free){
       button.disabled=false;
-      button.textContent='Proceed to Payment';
+      button.disabled=false;tkPayLabel();
       showTicketStatus('Your complimentary ticket has been created.',false);
       LAST_HOLD='';
       setTicketQty(1);
@@ -1719,14 +1782,14 @@ document.querySelectorAll('.video-card').forEach(function(card){
     }
     if(ACTIVE_COUPON&&!(hold&&hold.coupon&&hold.coupon.code&&Number(hold.unitPrice)===ACTIVE_COUPON.finalUnitPrice)){
       button.disabled=false;
-      button.textContent='Proceed to Payment';
+      button.disabled=false;tkPayLabel();
       showTicketStatus('We could not confirm your promo price, so nothing was charged. Please apply the code again.',true);
       clearCoupon('');
       return;
     }
     if(typeof PaystackPop==='undefined'){
       button.disabled=false;
-      button.textContent='Proceed to Payment';
+      button.disabled=false;tkPayLabel();
       showTicketStatus('Paystack could not load. Check your internet connection and try again.',true);
       return;
     }
@@ -1761,7 +1824,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
           quantity:qty
         }).then(function(order){
           button.disabled=false;
-          button.textContent='Proceed to Payment';
+          button.disabled=false;tkPayLabel();
           showTicketStatus('Payment confirmed. Your tickets have been created.',false);
           LAST_HOLD='';
           setTicketQty(1);
@@ -1772,7 +1835,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
           if(typeof fireConfetti==='function') fireConfetti(80);
         }).catch(function(error){
           button.disabled=false;
-          button.textContent='Proceed to Payment';
+          button.disabled=false;tkPayLabel();
 
           var safeMessage=error&&error.message
             ? error.message
@@ -1787,7 +1850,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
 
       onCancel:function(){
         button.disabled=false;
-        button.textContent='Proceed to Payment';
+        button.disabled=false;tkPayLabel();
         showTicketStatus('Checkout was cancelled. No payment was completed.',true);
       }
     });
@@ -1797,7 +1860,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
       startPayment(hold);
     },function(err){
       button.disabled=false;
-      button.textContent='Proceed to Payment';
+      button.disabled=false;tkPayLabel();
       showTicketStatus(err.message,true);
       if(err.coupon&&ACTIVE_COUPON)clearCoupon(err.message);
       loadAvailability();

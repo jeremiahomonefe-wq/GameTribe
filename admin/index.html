@@ -1158,13 +1158,19 @@ var ROLE_SECTIONS={
 /* the vendor list is for communications; everyone except gate volunteers can use the checklist */
 ROLE_SECTIONS.communications.push('vendors');
 ['sales','tickets','content','merch','communications','insights'].forEach(function(r){ROLE_SECTIONS[r].push('checklist');});
+ROLE_SECTIONS.content=ROLE_SECTIONS.content.filter(function(i){return ['event','currentevent','teamcolors'].indexOf(i)<0;});
+ROLE_SECTIONS.sponsors=['sponsors','vendors','checklist'];
+ROLE_SECTIONS.manager=Object.keys(ROLE_SECTIONS).reduce(function(a,k){return a.concat(ROLE_SECTIONS[k]);},[]);
+function myRoles(){return String(state.role||'').split(',');}
+function hasRole(list){return myRoles().some(function(r){return list.indexOf(r)>-1;});}
+function canEditSite(){return hasRole(['owner','manager','content','sponsors']);}
 function visibleSections(){
   if(state.role==='owner')return SECTIONS;
-  var ids=ROLE_SECTIONS[state.role]||['sales'];
+  var ids=myRoles().reduce(function(a,r){return a.concat(ROLE_SECTIONS[r]||[]);},[]);
   return SECTIONS.filter(function(x){return ids.indexOf(x.id)>-1;});
 }
-function roleLabel(r){var labels={sales:'Customer support',tickets:'Ticket in charge',gate:'Gate team',content:'Content editor',merch:'Merch & pickup',communications:'Communications',insights:'Insights',owner:'Main admin'};return labels[r]||String(r||'');}
-function canCheckin(){return state.role==='owner'||state.role==='tickets'||state.role==='gate';}
+function roleLabel(r){var labels={manager:'Event manager',sponsors:'Sponsors & vendors',sales:'Customer support',tickets:'Gate lead',gate:'Gate team',content:'Content editor',merch:'Merch & pickup',communications:'Communications',insights:'Insights',owner:'Main admin'};return String(r||'').split(',').map(function(k){return labels[k]||k;}).join(', ');}
+function canCheckin(){return hasRole(['owner','manager','tickets','gate']);}
 
 /* ---------- modal ---------- */
 function openModal(html,cls){$('#modalHost').innerHTML='<div class="modal-back"><div class="modal'+(cls?' '+cls:'')+'" role="dialog" aria-modal="true">'+html+'</div></div>';}
@@ -1888,13 +1894,13 @@ function secCall(btn,label,action,body,done){
 
 /* ---------- team (main admin only) ---------- */
 function teamHtml(){
-  var fallbackRoles={sales:{label:'Customer support',blurb:'Ticket support without payment amounts.'},tickets:{label:'Ticket in charge',blurb:'Ticket support and check-in without payment amounts.'},gate:{label:'Gate team',blurb:'Scan and admit attendees only.'},content:{label:'Content editor',blurb:'Edit public pages and media.'},merch:{label:'Merch & pickup',blurb:'Products, stock and pickup orders.'},communications:{label:'Communications',blurb:'Announcements, waitlist and feedback.'},insights:{label:'Insights',blurb:'Non-financial statistics only.'}},d=state.team||{roles:fallbackRoles,members:[]},roles=d.roles||fallbackRoles;
-  var roleOptions=function(selected){return Object.keys(roles).map(function(key){var role=roles[key];return '<option value="'+esc(key)+'"'+(key===selected?' selected':'')+'>'+esc(role.label)+(role.blurb?' — '+esc(role.blurb):'')+'</option>';}).join('');};
+  var fallbackRoles={manager:{label:'Event manager'},sponsors:{label:'Sponsors & vendors'},sales:{label:'Customer support',blurb:'Ticket support without payment amounts.'},tickets:{label:'Gate lead',blurb:'Ticket support and check-in without payment amounts.'},gate:{label:'Gate team',blurb:'Scan and admit attendees only.'},content:{label:'Content editor',blurb:'Edit public pages and media.'},merch:{label:'Merch & pickup',blurb:'Products, stock and pickup orders.'},communications:{label:'Communications',blurb:'Announcements, waitlist and feedback.'},insights:{label:'Insights',blurb:'Non-financial statistics only.'}},d=state.team||{roles:fallbackRoles,members:[]},roles=d.roles||fallbackRoles;
+  var roleBoxes=function(selected,attr){var on=String(selected||'').split(',');return Object.keys(roles).map(function(key){return '<label style="display:block;font-weight:500" title="'+esc(roles[key].blurb||'')+'"><input type="checkbox" '+attr+' value="'+esc(key)+'"'+(on.indexOf(key)>-1?' checked':'')+'> '+esc(roles[key].label)+'</label>';}).join('');};
   var h='<div class="notice">You are the only main admin. Team members can only do what their role allows, and you can remove them at any time. Removing someone, or changing their role, takes effect immediately.</div>';
   h+='<section class="card"><h3>Invite a team member</h3><p class="help">They receive an email with a link to choose their own password.</p>'+
     '<div class="grid two"><div class="field"><label for="tmName">Name</label><input type="text" id="tmName" maxlength="80" placeholder="e.g. Ada Obi"></div>'+
     '<div class="field"><label for="tmEmail">Email</label><input type="email" id="tmEmail" placeholder="name@example.com"></div>'+
-    '<div class="field full"><label for="tmRole">Role</label><select id="tmRole">'+roleOptions('tickets')+'</select>'+
+    '<div class="field full"><label>Roles (tick one or more)</label>'+roleBoxes('','data-tmrole')+'<label for="tmEnds">Access ends after (optional)</label><input type="date" id="tmEnds">'+
     '<p class="help">Only the main admin can see payment amounts, revenue or finance exports. Every team role is restricted to the work described above.</p></div></div>'+
     '<p style="margin:14px 0 0"><button class="btn btn-red" type="button" id="tmInvite" data-act="invite">Send invite</button></p>';
   var r=state.teamResult;
@@ -1904,10 +1910,11 @@ function teamHtml(){
   h+='</section><section class="card"><h3>Your team</h3>';
   if(!state.team)h+='<div class="empty">Loading…</div>';
   else if(!d.members.length)h+='<div class="empty">Nobody yet. Invite your first team member above.</div>';
-  else h+='<div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead><tbody>'+d.members.map(function(m){
+  else h+='<div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Access ends</th><th>Status</th><th>Last login</th><th></th></tr></thead><tbody>'+d.members.map(function(m){
     var act=m.status==='active';
     return '<tr><td>'+esc(m.name||'—')+'</td><td>'+esc(m.email)+'</td>'+
-      '<td><select data-teamrole="'+esc(m.id)+'" aria-label="Role for '+esc(m.email)+'" style="min-width:220px">'+roleOptions(m.role)+'</select></td>'+
+      '<td style="min-width:200px">'+roleBoxes(m.role,'data-teamrole="'+esc(m.id)+'"')+'</td>'+
+      '<td><input type="date" data-teamends="'+esc(m.id)+'" value="'+esc(m.access_ends||'')+'" aria-label="Access end date for '+esc(m.email)+'"></td>'+
       '<td>'+(act?'<span class="badge ok">Active</span>':'<span class="badge warn">Invite pending</span>'+(m.invite_expires_at?'<div class="small">expires '+esc(timeShort(m.invite_expires_at))+'</div>':''))+'</td>'+
       '<td>'+esc(m.last_login_at?timeShort(m.last_login_at):'—')+'</td>'+
       '<td style="white-space:nowrap"><button class="btn btn-line sm" type="button" data-act="resend" data-id="'+esc(m.id)+'">'+(act?'Send reset link':'Resend invite')+'</button> <button class="btn btn-ghost sm danger" type="button" data-act="remove" data-id="'+esc(m.id)+'" data-name="'+esc(m.name||m.email)+'">Remove</button></td></tr>';
@@ -2099,7 +2106,7 @@ function doInvite(){
   var email=$('#tmEmail').value.trim(),b=$('#tmInvite');
   if(!email){toast('Enter an email address.',true);return;}
   b.disabled=true;b.textContent='Sending…';
-  api('team-invite',{body:{name:$('#tmName').value.trim(),email:email,role:$('#tmRole').value}}).then(function(res){
+  api('team-invite',{body:{name:$('#tmName').value.trim(),email:email,role:[].map.call(document.querySelectorAll('[data-tmrole]:checked'),function(x){return x.value;}),accessEnds:$('#tmEnds').value}}).then(function(res){
     state.teamResult=res;toast(res.emailSent?'Invite sent ✓':'Invite created — copy the link',!res.emailSent);return reloadTeamList();
   }).catch(teamFail(b,'Send invite'));
 }
@@ -2352,9 +2359,11 @@ document.addEventListener('change',function(e){
   if(el.dataset&&el.dataset.ck!==undefined){ckChange(el);return;}
   if(el.id==='anAud'){annDraftRead();annPreviewRefresh();return;}
   if(el.id==='qrMode'){state.qr.mode=el.value;qrPreviewRefresh();return;}
-  if(el.dataset.teamrole){
+  if(el.dataset.teamrole||el.dataset.teamends){
+    var isRole=!!el.dataset.teamrole,id=el.dataset.teamrole||el.dataset.teamends;
+    var picked=[].map.call(document.querySelectorAll('[data-teamrole="'+id+'"]:checked'),function(x){return x.value;});
     el.disabled=true;
-    api('team-role',{body:{id:el.dataset.teamrole,role:el.value}}).then(function(){toast('Role updated ✓');return reloadTeamList();}).catch(function(err){if(err.status===401)return showLogin();toast(err.message,true);reloadTeamList();});
+    api(isRole?'team-role':'team-access',{body:isRole?{id:id,role:picked}:{id:id,accessEnds:el.value}}).then(function(){toast('Updated ✓');return reloadTeamList();}).catch(function(err){if(err.status===401)return showLogin();toast(err.message,true);reloadTeamList();});
     return;
   }
   if(el.dataset.lead){
@@ -2423,21 +2432,22 @@ gateChipUpdate();
 function showLogin(){closeModal();$('#app').hidden=true;$('#invite').hidden=true;$('#login').hidden=false;setTimeout(function(){$('#em').focus();},50);}
 function applyRole(){
   var owner=state.role==='owner',w=$('#who');
-  $('#saveBtn').hidden=!owner;$('#checkBtn').hidden=!owner;
+  $('#saveBtn').hidden=!canEditSite();$('#checkBtn').hidden=!owner;
   if(!owner&&state.me){w.textContent=(state.me.name||state.me.email||'')+' · '+roleLabel(state.role);w.hidden=false;}else w.hidden=true;
 }
+function openFirst(){render();var b=document.querySelector('[data-sec="'+state.section+'"]');if(b)b.click();}
 function boot(){
   api('me').then(function(me){
     state.me=me;state.role=me.role||'owner';state.sales=null;state.team=null;applyRole();loadEvents();
-    if(state.role!=='owner'){
-      /* Team members never load the website content: the server would refuse it anyway. */
-      state.content=null;state.section='sales';
-      $('#login').hidden=true;$('#invite').hidden=true;$('#app').hidden=false;loadSales();return;
+    if(!canEditSite()){
+      state.content=null;state.section=visibleSections()[0].id;
+      $('#login').hidden=true;$('#invite').hidden=true;$('#app').hidden=false;openFirst();return;
     }
     return api('content').then(function(c){
       migrateLegacyIcons(c);
       state.content=c;state.saved=JSON.stringify(c);
       $('#login').hidden=true;$('#invite').hidden=true;$('#app').hidden=false;render();markDirty();
+      if(state.role!=='owner'){state.section=visibleSections()[0].id;openFirst();}
       if(!me.supabase)$('#view').insertAdjacentHTML('afterbegin','<div class="notice">Supabase is not connected yet. You can look around, but publishing and uploads will not work until you finish step 2 of the README.</div>');
     });
   }).catch(function(e){

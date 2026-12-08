@@ -40,10 +40,16 @@ const PERMS = {
   communications: new Set(['me', 'vendors-list', 'vendor-update', 'announce-list', 'announce-preview', 'announce-test', 'announce-create', 'announce-send', 'waitlist-list', 'waitlist-remove', 'feedback-list', 'feedback-send', 'feedback-test']),
   insights: new Set(['me', 'reports', 'funnel', 'feedback-list'])
 };
+PERMS.sponsors = new Set(['me', 'content', 'save', 'sign-upload', 'vendors-list', 'vendor-update']);
+/* Event manager: everything the other team roles can do, and nothing owner-only. */
+PERMS.manager = new Set(Object.values(PERMS).filter(Boolean).flatMap((s) => [...s]));
+/* Website settings only the main admin may change. */
+const OWNER_KEYS = ['event', 'tickets', 'ticketing', 'coupons', 'currentEvent', 'pastEvents', 'teamColors'];
+
 /* Everyone who can see event data may ask which events exist (names and counts only). */
 for (const key of Object.keys(PERMS)) { if (PERMS[key]) PERMS[key].add('events'); }
 /* The team checklist: everyone except gate volunteers can see it and tick tasks off. */
-for (const key of ['tickets', 'sales', 'content', 'merch', 'communications', 'insights']) { PERMS[key].add('checklist-list'); PERMS[key].add('checklist-save'); }
+for (const key of ['manager', 'sponsors', 'tickets', 'sales', 'content', 'merch', 'communications', 'insights']) { PERMS[key].add('checklist-list'); PERMS[key].add('checklist-save'); }
 
 /* Which event a request is about: ?event=gtf-2026, or the current event when none is given. */
 async function pickEvent(req) {
@@ -59,8 +65,8 @@ async function otherEvent(sale) {
 }
 
 function allowed(role, action) {
-  const p = PERMS[role];
-  return p === null || Boolean(p && p.has(action));
+  if (role === 'owner') return true;
+  return team.roleList(role).some((r) => PERMS[r].has(action));
 }
 
 
@@ -291,7 +297,7 @@ export default async function handler(req, res) {
         return res.status(429).json({ message: 'Too many attempts for this account. Try again in 15 minutes.' });
       }
       const member = await team.findByEmail(email);
-      const active = Boolean(member && member.status === 'active');
+      const active = Boolean(member && member.status === 'active' && !team.accessEnded(member));
       const good = await team.checkPassword(body.password, active ? member.password_hash : null);
       if (!active || !good) return fail('Wrong email or password.', 'wrong email or password');
       try { await team.touchLogin(member.id); } catch (e) { /* not important */ }
@@ -313,14 +319,15 @@ export default async function handler(req, res) {
       if (!supabaseConfigured()) return res.status(503).json({ message: 'Supabase is not connected yet.' });
       const ip = sec.clientIp(req);
       if ((await sec.countEvents('invite_fail', ip)) >= 10) return res.status(429).json({ message: 'Too many attempts. Try again in 15 minutes.' });
-      const member = await team.findByInvite(req.query && req.query.token);
+      let member = await team.findByInvite(req.query && req.query.token);
+      if (team.accessEnded(member)) member = null;
       if (!member) {
         await sec.addEvent('invite_fail', ip);
         return res.status(404).json({ message: 'This invite link is invalid or has expired. Ask the main admin to send a new one.' });
       }
       return res.status(200).json({
         email: member.email, name: member.name || '', role: member.role,
-        roleLabel: team.ROLES[member.role].label, reset: member.status === 'active'
+        roleLabel: team.roleLabels(member.role), reset: member.status === 'active'
       });
     }
 
@@ -332,7 +339,8 @@ export default async function handler(req, res) {
       if (typeof password !== 'string' || password.length < 8 || password.length > 200) {
         return res.status(400).json({ message: 'Choose a password with at least 8 characters.' });
       }
-      const member = await team.findByInvite(token);
+      let member = await team.findByInvite(token);
+      if (team.accessEnded(member)) member = null;
       if (!member) {
         await sec.addEvent('invite_fail', ip);
         await sec.audit(req, '', '', 'invite_failed', 'invalid or expired invite link used');
@@ -365,7 +373,7 @@ export default async function handler(req, res) {
          so removing someone or changing their role takes effect immediately. */
       if (!supabaseConfigured()) return res.status(503).json({ message: 'Supabase is not connected.' });
       const member = await team.getById(session.uid);
-      if (!member || member.status !== 'active') {
+      if (!member || member.status !== 'active' || team.accessEnded(member)) {
         res.setHeader('Set-Cookie', clearCookie());
         return res.status(401).json({ message: 'Your access has been removed. Please contact the main admin.' });
       }
@@ -473,7 +481,13 @@ export default async function handler(req, res) {
       if (!supabaseConfigured()) {
         return res.status(503).json({ message: 'Supabase is not connected yet (see README step 2).' });
       }
-      const { content } = await readBody(req);
+      let { content } = await readBody(req);
+      if (role !== 'owner' && content && typeof content === 'object') {
+        const live = await getContent();
+        const mine = team.roleList(role);
+        if (!mine.includes('content') && !mine.includes('manager')) content = { ...live, sponsors: content.sponsors };
+        else for (const k of OWNER_KEYS) content[k] = live[k];
+      }
       const problem = validateContent(content);
       if (problem) return res.status(400).json({ message: problem });
       /* Keep the event settings tidy: ids are letters, numbers and hyphens only. */
@@ -790,6 +804,7 @@ export default async function handler(req, res) {
       const couponUse = sales.reduce((out, sale) => { const key = sale.coupon_code || 'No coupon'; out[key] = (out[key] || 0) + 1; return out; }, {});
       const products = {};
       orders.forEach((order) => (order.items || []).forEach((item) => { const key = item.name || item.id || 'Product'; products[key] = (products[key] || 0) + Number(item.quantity || 0); }));
+      if (role !== 'owner') couponStats.forEach((c) => delete c.revenue);
       return res.status(200).json({ financial: role === 'owner', ...(role === 'owner' ? { ticketRevenue, merchRevenue } : {}), ticketOrders: sales.length, ...(role === 'owner' ? { refundedOrders: refunded.length, refundedAmount: refunded.reduce((t, sale) => t + Number(sale.refund_amount || 0), 0) } : {}), merchOrders: orders.length, couponStats, coupons: Object.entries(couponUse).map(([name, uses]) => ({ name, uses })).sort((a, b) => b.uses - a.uses), products: Object.entries(products).map(([name, quantity]) => ({ name, quantity })).sort((a, b) => b.quantity - a.quantity) });
     }
     if (action === 'funnel' && req.method === 'GET') {
@@ -1544,19 +1559,21 @@ export default async function handler(req, res) {
         const email = team.normEmail(body.email);
         const name = String(body.name || '').trim().slice(0, 80);
         if (!team.validEmail(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
-        if (!team.ROLES[body.role]) return res.status(400).json({ message: 'Choose a role.' });
+        const roles = team.cleanRoles(body.role);
+        if (!roles) return res.status(400).json({ message: 'Choose at least one role.' });
+        const accessEnds = team.cleanDate(body.accessEnds);
         const invite = team.newInvite();
         let member = await team.findByEmail(email);
         if (member && member.status === 'active') {
           return res.status(409).json({ message: email + ' is already on the team.' });
         }
         if (member) {
-          member = await team.setInvite(member.id, invite, { role: body.role, name: name || member.name });
+          member = await team.setInvite(member.id, invite, { role: roles, name: name || member.name, access_ends: accessEnds });
         } else {
-          member = await team.createMember({ email, name, role: body.role, invite });
+          member = await team.createMember({ email, name, role: roles, invite, accessEnds });
         }
         const out = await deliver(member, invite, false);
-        await sec.audit(req, who.name, role, 'team_invited', email + ' as ' + body.role);
+        await sec.audit(req, who.name, role, 'team_invited', email + ' as ' + roles);
         return res.status(200).json({ ok: true, ...out });
       }
 
@@ -1572,9 +1589,16 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, ...out });
       }
       if (action === 'team-role') {
-        if (!team.ROLES[body.role]) return res.status(400).json({ message: 'Choose a role.' });
-        await team.setRole(member.id, body.role);
-        await sec.audit(req, who.name, role, 'team_role_changed', member.email + ': ' + member.role + ' → ' + body.role);
+        const roles = team.cleanRoles(body.role);
+        if (!roles) return res.status(400).json({ message: 'Choose at least one role.' });
+        await team.setRole(member.id, roles);
+        await sec.audit(req, who.name, role, 'team_role_changed', member.email + ': ' + member.role + ' → ' + roles);
+        return res.status(200).json({ ok: true });
+      }
+      if (action === 'team-access') {
+        const date = team.cleanDate(body.accessEnds);
+        await team.setAccessEnds(member.id, date);
+        await sec.audit(req, who.name, role, 'team_access_date', member.email + ': ' + (date || 'no end date'));
         return res.status(200).json({ ok: true });
       }
       if (action === 'team-remove') {
