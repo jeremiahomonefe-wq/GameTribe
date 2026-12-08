@@ -55,6 +55,18 @@
     }).join(''));
     return g.length;
   }
+  function pastSponsors(c){
+    var list=(((c.sponsors||{}).archive)||[]).slice().sort(function(a,b){return String(b.year).localeCompare(String(a.year));});
+    var html=list.map(function(a){
+      var g=(a.groups||[]).filter(function(x){return x&&x.items&&x.items.length;});
+      if(!g.length)return '';
+      return '<div class="logo-block"><h3 class="sub-h">Game Tribe Fest '+esc(a.year)+'</h3>'+g.map(function(x){
+        return '<p class="sub-p" style="margin:16px auto">'+esc(x.title)+'</p><div class="logo-grid">'+x.items.map(function(i){return logoCard(i,x.title);}).join('')+'</div>';
+      }).join('')+'</div>';
+    }).join('');
+    setHtml('pastGroups',html);
+    show('pastSponsors',!!html);
+  }
   function stats(c){
     setHtml('statsGrid',((c.expecting||{}).stats||[]).map(function(s){return '<div class="stat"><div class="stat-num">'+esc(s.value)+'</div><div class="stat-label">'+esc(s.label)+'</div></div>';}).join(''));
   }
@@ -266,7 +278,8 @@
     setHtml('partnerTags',((c.expecting||{}).stats||[]).map(function(s){return '<span class="tag-pill">'+esc(s.value)+' '+esc(s.label)+'</span>';}).join(''));
     setHtml('steps',(p.steps||[]).map(function(s){return '<div class="step"><h3>'+esc(s.title)+'</h3><p>'+esc(s.text)+'</p></div>';}).join(''));
     marquee(c);
-    if(!logoGroups(c))show('onboard',false);
+    show('onboard',!!logoGroups(c));
+    pastSponsors(c);
   };
 
   R.memories=(function(prev){return function(c){

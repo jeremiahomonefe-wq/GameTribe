@@ -120,7 +120,9 @@ export default async function handler(req, res) {
   if (!wanted || wanted.length > 120) return notFound(res);
 
   const content = await getContent();
-  const groups = (content.sponsors && content.sponsors.groups) || [];
+  const sp = content.sponsors || {};
+  /* current sponsors first, then past years, so old logo links keep working */
+  const groups = [...(sp.groups || []), ...(sp.archive || []).flatMap((a) => (a && a.groups) || [])];
   let found = null;
   for (const g of groups) {
     for (const item of g.items || []) {

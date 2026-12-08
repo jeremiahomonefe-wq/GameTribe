@@ -427,6 +427,7 @@ var SECTIONS=[
   {title:'Section heading',help:'Shown on the home page once you add at least one testimonial. Leave the list empty to hide the section.',fields:[{path:'testimonials.kicker',label:'Small tag',type:T},{path:'testimonials.title',label:'Heading',type:T}]},
   {title:'Testimonials',help:'Tip: on the Event feedback page, use “Add to website” next to a good comment to copy it here, then tidy the wording.',list:{path:'testimonials.items',itemLabel:'Testimonial',blank:{quote:'',name:'',role:'Game Tribe Fest attendee'},fields:[{key:'quote',label:'What they said',type:TA,full:true},{key:'name',label:'Name (optional)',type:T},{key:'role',label:'Label (for example “Attendee, 2026”)',type:T}]}}]},
  {id:'sponsors',icon:'handshake',title:'Partners & sponsors',blocks:[
+  {title:'Past sponsors',help:'When a new event starts, move the current logos to the archive. They show on the Partners page, and the categories below are emptied for new sponsors. Press Publish afterwards.',archive:true},
   {title:'Heading',fields:[
    {path:'sponsors.kicker',label:'Small text above',type:T},
    {path:'sponsors.title',label:'Heading',type:T},
@@ -1084,11 +1085,41 @@ function cardsHtml(b){
   return h;
 }
 
+function logoCount(groups){return (groups||[]).reduce(function(t,g){return t+(g.items||[]).length;},0);}
+function archiveHtml(){
+  var list=getP(state.content,'sponsors.archive')||[];
+  return list.map(function(a,i){return '<div class="row" style="margin-bottom:8px"><b>'+esc(a.year)+'</b> <span class="small">'+logoCount(a.groups)+' logos</span> <button class="btn btn-ghost sm" type="button" data-sparc="restore" data-i="'+i+'">Restore</button></div>';}).join('')+
+    '<div class="row" style="margin-top:12px"><button class="btn btn-line sm" type="button" data-sparc="move">Move current sponsors to archive</button></div>';
+}
+document.addEventListener('click',function(e){
+  var btn=e.target.closest&&e.target.closest('[data-sparc]');if(!btn)return;
+  var sp=state.content.sponsors,list=sp.archive||(sp.archive=[]);
+  function addInto(target,source){source.forEach(function(g){
+    var m=target.filter(function(t){return g.id?t.id===g.id:t.title===g.title;})[0];
+    if(m)m.items=(m.items||[]).concat(g.items||[]);else target.push(JSON.parse(JSON.stringify(g)));
+  });}
+  if(btn.dataset.sparc==='move'){
+    if(!logoCount(sp.groups))return toast('There are no current logos to archive.',true);
+    var year=(prompt('Which event year are these sponsors from?','2026')||'').trim();
+    if(!year)return;
+    if(!/^20\d\d$/.test(year))return toast('Enter a year like 2026.',true);
+    var entry=list.filter(function(a){return a.year===year;})[0];
+    if(!entry){entry={year:year,groups:[]};list.push(entry);}
+    addInto(entry.groups,sp.groups.filter(function(g){return (g.items||[]).length;}));
+    sp.groups.forEach(function(g){g.items=[];});
+  }else{
+    var i=Number(btn.dataset.i);
+    if(!list[i]||!confirm('Move the '+list[i].year+' sponsors back to the current list?'))return;
+    addInto(sp.groups,list[i].groups);list.splice(i,1);
+  }
+  markDirty();render();toast('Done. Press Publish to update the website.');
+});
 function blockHtml(b){
   if(b.cards)return '<section class="card" style="background:none;border:0;padding:0">'+(b.help?'<p class="help" style="margin:0 0 14px;color:var(--muted)">'+esc(b.help)+'</p>':'')+cardsHtml(b)+'</section>';
   var h='<section class="card"><h3>'+esc(b.title||'')+'</h3>'+(b.help?'<p class="help">'+esc(b.help)+'</p>':'');
   if(b.fields)h+='<div class="grid '+(b.cols===3?'three':'two')+'">'+b.fields.map(function(f){return fieldHtml(f,getP(state.content,f.path),f.path);}).join('')+'</div>';
   if(b.list)h+=listHtml(b);
+  if(b.archive)h+=archiveHtml();
   if(b.button)h+='<div class="row" style="margin-top:12px"><button class="btn btn-line sm" type="button" data-act="'+esc(b.button.act)+'">'+esc(b.button.label)+'</button></div>';
   return h+'</section>';
 }

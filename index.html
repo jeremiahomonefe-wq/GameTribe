@@ -629,33 +629,7 @@ a{color:inherit}
         <h2 class="display h2" id="partnerHeading" data-c="sponsors.title">Partners, Sponsors &amp; Vendors</h2>
         <p data-c="sponsors.subtitle">We’re creating space for the brands and businesses that make Game Tribe Fest even more memorable.</p>
       </div>
-      <div id="logoGroups">
-      <div class="logo-block">
-        <h3 class="sub-h">Sponsor logos</h3>
-        <div class="logo-grid" id="sponsorGrid" aria-label="Sponsor logos">
-          <div class="logo-card"><img src="logo2.png" alt="Sponsor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="logo3.png" alt="Sponsor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="logo4.png" alt="Sponsor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="ueban-chopa.png" alt="Sponsor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="trixmix.png" alt="Sponsor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="onestop.png" alt="Sponsor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="instant-verify.PNG" alt="Sponsor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="campus-hub.jpeg" alt="Sponsor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="instantbuy.png" alt="Sponsor logo" loading="lazy"></div>
-        </div>
-      </div>
-      <div class="logo-block">
-        <h3 class="sub-h">Vendor logos</h3>
-        <div class="logo-grid" id="vendorGrid" aria-label="Vendor logos">
-          <div class="logo-card"><img src="trixmix.png" alt="Vendor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="testicakes.png" alt="Vendor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="logo4.png" alt="Vendor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="logo1.png" alt="Vendor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="logo2.png" alt="Vendor logo" loading="lazy"></div>
-          <div class="logo-card"><img src="logo3.png" alt="Vendor logo" loading="lazy"></div>
-        </div>
-      </div>
-      </div>
+      <div id="logoGroups"></div>
       <div class="center sponsor-cta">
         <div class="btn-row center">
           <button class="btn btn-red" type="button" onclick="openPdfModal(); fireConfetti();">View Our Proposal</button>
@@ -2019,6 +1993,9 @@ document.querySelectorAll('.video-card').forEach(function(card){
         return '<div class="logo-block"><h3 class="sub-h">'+esc(g.title)+'</h3>'+(g.subtitle?'<p class="sub-p">'+esc(g.subtitle)+'</p>':'')+
           '<div class="logo-grid'+(g.size==='large'?' large':'')+'" aria-label="'+esc(g.title)+'">'+g.items.map(function(i){return logoCard(i,g.title);}).join('')+'</div></div>';
       }).join(''));
+      var total=c.sponsors.groups.reduce(function(t,g){return t+((g&&g.items)||[]).length;},0);
+      var box=document.getElementById('logoGroups');
+      if(box&&total<5)box.insertAdjacentHTML('beforeend','<div class="center" style="margin-top:28px">'+(total?'':'<p style="margin-bottom:14px">New sponsors will be announced soon.</p>')+'<a class="btn btn-outline" href="/partner">Your brand here</a></div>');
     }
 
     /* games */

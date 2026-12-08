@@ -97,6 +97,8 @@ export const DEFAULT_CONTENT = {
   },
 
   sponsors: {
+    /* past events: [{ year, groups }] shown on the Partners page */
+    archive: [],
     kicker: 'The brands behind the fun',
     title: 'Partners, Sponsors & Vendors',
     subtitle:
