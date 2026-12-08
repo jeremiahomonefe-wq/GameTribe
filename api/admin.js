@@ -172,6 +172,13 @@ function validateContent(content) {
       if (t.capacity !== undefined && (!Number.isInteger(t.capacity) || t.capacity < 0 || t.capacity > 100000)) {
         return 'Max tickets to sell for "' + t.label + '" must be a whole number (0 means no limit).';
       }
+      if (t.wasPrice && (!Number.isInteger(t.wasPrice) || t.wasPrice <= t.price || t.wasPrice > 10000000)) {
+        return 'Old price for "' + t.label + '" must be higher than the price, or left empty.';
+      }
+      if (String(t.badge || '').length > 30) return 'Badge for "' + t.label + '" is too long (30 characters).';
+      if (t.features !== undefined && (!Array.isArray(t.features) || t.features.length > 20 || t.features.some((x) => !x || String(x.text || '').length > 80 || String(x.icon || '').length > 8))) {
+        return '"' + t.label + '" can have up to 20 benefits of 80 characters each.';
+      }
     }
   }
   if (content.ticketing !== undefined) {
