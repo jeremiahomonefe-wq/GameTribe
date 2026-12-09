@@ -334,6 +334,41 @@ a{color:inherit}
 .tk-bar{position:sticky;bottom:0;background:var(--cream);padding:12px 0 calc(16px + env(safe-area-inset-bottom,0px));margin-top:12px}.tk-actions{display:flex;gap:10px;margin-top:10px}.tk-actions #tkNext,#tkPayWrap{flex:1}.tk-actions [hidden]{display:none!important}
 .tk-err{display:block;color:#8d251d;font-size:12px;margin-top:4px}#tkReview{margin-bottom:14px;line-height:1.7}#tkReview button{border:0;background:none;color:var(--red);text-decoration:underline;cursor:pointer;font:inherit}
 @media(max-width:600px){.tk-overlay{padding:0!important}.tk-overlay>[role=dialog]{border-radius:0!important;min-height:100%;overflow:visible!important}}
+
+.tk-overlay{align-items:center;justify-content:center;backdrop-filter:blur(6px)!important}
+.tk-dialog{width:min(100%,560px);margin:auto;color:var(--ink);background:var(--cream);border-radius:28px;overflow:clip;box-shadow:0 40px 100px rgba(0,0,0,.55);animation:tkIn .28s cubic-bezier(.2,.8,.2,1);transition:width .2s}
+@keyframes tkIn{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.tk-overlay.tk-wide>.tk-dialog{width:min(100%,1040px)!important}
+.tk-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding:26px 28px 22px;color:var(--cream);background:radial-gradient(120% 140% at 0% 0%,#F0463B 0%,var(--red) 45%,#B8231B 100%)}
+.tk-head h2{font-family:var(--display);font-size:clamp(24px,4.4vw,34px);line-height:1;text-transform:uppercase;margin:6px 0 8px}.tk-head p{margin:0;font-size:13px;opacity:.92}
+.tk-eyebrow{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.tk-head button{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:24px;line-height:1;cursor:pointer}.tk-head button:hover{background:rgba(255,255,255,.28)}
+#ticketPurchaseForm{padding:20px 28px 0!important}
+.tk-prog{counter-reset:s;display:flex;gap:0;margin:0 0 20px!important}.tk-prog li{counter-increment:s;flex:1;border:0!important;padding:0!important;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:rgba(28,20,16,.45);position:relative}
+.tk-prog li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:2px solid rgba(28,20,16,.2);background:#fff;font-size:12px}
+.tk-prog li::after{content:"";flex:1;height:2px;background:rgba(28,20,16,.14);margin:0 10px}.tk-prog li:last-child::after{display:none}
+.tk-prog li.on{color:var(--ink)}.tk-prog li.on::before{background:var(--red);border-color:var(--red);color:#fff}
+#tkCards{display:flex!important;flex-wrap:wrap;justify-content:center;align-items:stretch!important;gap:18px}
+.tk-card{--ac:#FBB614;flex:1 1 270px;max-width:310px;display:flex;flex-direction:column;position:relative;border:1.5px solid rgba(28,20,16,.1);border-top:5px solid var(--ac);border-radius:22px;background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 12%,#fff),#fff 60%)!important;box-shadow:0 1px 2px rgba(0,0,0,.05),0 14px 30px -18px rgba(28,20,16,.35);transition:transform .2s,box-shadow .2s}
+.tk-card:hover{transform:translateY(-3px)}.tk-card.on{border-color:var(--red);border-top-color:var(--red);box-shadow:0 0 0 3px rgba(232,52,42,.22),0 18px 34px -16px rgba(232,52,42,.45)}
+.tk-day{--ac:#F5A623}.tk-night{--ac:#7B4DFF}.tk-red{--ac:#E8342A}.tk-green{--ac:#1E8E4E}
+.tk-card img{aspect-ratio:16/9;border-radius:16px 16px 0 0}.tk-body{display:flex;flex-direction:column;flex:1;padding:16px 18px 18px}
+.tk-when{display:block;font-weight:700;opacity:.7;margin-bottom:2px}.tk-card h4{font-size:18px;line-height:1.2}
+.tk-price{font-family:var(--display);font-size:30px!important;line-height:1.1;margin:4px 0 8px}.tk-price s{font-family:var(--body);font-weight:600}
+.tk-chips{display:flex;gap:6px;flex-wrap:wrap}.tk-chips span{font-size:11px;font-weight:800;padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--ac) 20%,#fff)}
+.tk-card ul{border-top:1px dashed rgba(28,20,16,.2);padding-top:10px!important;margin:12px 0!important}.tk-card li{display:flex;gap:10px;align-items:flex-start;line-height:1.4;margin-bottom:8px}.tk-card li span{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;background:color-mix(in srgb,var(--ac) 22%,#fff)}
+.tk-pick{margin-top:auto!important;padding:13px!important;border-radius:99px!important;font-weight:800!important}
+.tk-badge{background:var(--ac)!important;color:#fff!important;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.tk-bar{margin:14px -28px 0!important;padding:14px 28px calc(16px + env(safe-area-inset-bottom,0px))!important;background:rgba(255,246,229,.94)!important;backdrop-filter:blur(8px);border-top:1px solid rgba(28,20,16,.1);box-shadow:0 -10px 24px -16px rgba(28,20,16,.3)}
+.tk-bar .tk-qty{margin-bottom:6px!important}.tk-bar .ticket-summary{margin-top:6px;padding:10px 14px;background:#fff;border:1px solid rgba(28,20,16,.08)}
+.tk-actions .btn{min-height:50px;font-size:15px}
+@media(max-width:700px){
+.tk-overlay{padding:0!important;align-items:flex-end!important}
+.tk-dialog,.tk-overlay.tk-wide>.tk-dialog{width:100%!important;border-radius:26px 26px 0 0!important;margin:auto 0 0!important;min-height:min(100dvh,100%)}
+.tk-head{padding:20px 20px 18px}#ticketPurchaseForm{padding:16px 16px 0!important}.tk-bar{margin:14px -16px 0!important;padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px))!important}
+.tk-card{max-width:none;flex-basis:100%}.tk-prog li span{font-size:11px}.tk-prog li::after{margin:0 6px}
+}
+@media(prefers-reduced-motion:reduce){.tk-dialog{animation:none}.tk-card{transition:none}}
 #ticketPayButton:disabled{opacity:.65;cursor:not-allowed}
 .qty-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .qty-quick button{border:1.5px solid rgba(28,20,16,.25);border-radius:999px;background:#fff;color:var(--ink);font:800 14px var(--body);padding:8px 16px;min-width:46px;cursor:pointer}
@@ -913,10 +948,10 @@ a{color:inherit}
 
 
 <div id="ticketPurchaseOverlay" class="tk-overlay" onclick="if(event.target===this) closeTicketModal()" aria-hidden="true" style="display:none;position:fixed;inset:0;z-index:130;padding:20px;overflow-y:auto;background:rgba(21,16,11,.82);backdrop-filter:blur(3px);align-items:center;justify-content:center;">
-  <div role="dialog" aria-modal="true" aria-labelledby="ticketPurchaseTitle" style="width:min(100%,560px);margin:auto;color:var(--ink);background:var(--cream);border-radius:24px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);">
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:24px;color:var(--cream);background:var(--red);"><div><h2 id="ticketPurchaseTitle" style="font-family:var(--display);font-size:24px;line-height:1.05;text-transform:uppercase;margin:0;">RESERVE YOUR SPOT</h2><p style="margin:7px 0 0;font-size:13px;">Choose a ticket, then pay securely with Paystack.</p></div><button type="button" onclick="closeTicketModal()" aria-label="Close ticket reservation" style="background:none;color:var(--cream);border:0;font-size:30px;cursor:pointer;">×</button></div>
+  <div role="dialog" aria-modal="true" aria-labelledby="ticketPurchaseTitle" class="tk-dialog">
+    <div class="tk-head"><div><span class="tk-eyebrow">Game Tribe Fest × Color Festival</span><h2 id="ticketPurchaseTitle">Choose your tickets</h2><p>One ticket covers the day and the night. Pay securely with Paystack.</p></div><button type="button" onclick="closeTicketModal()" aria-label="Close ticket reservation">×</button></div>
     <form id="ticketPurchaseForm" novalidate style="padding:18px 20px 0;">
-<ol class="tk-prog"><li>Tickets</li><li>Details</li><li>Pay</li></ol>
+<ol class="tk-prog"><li><span>Tickets</span></li><li><span>Details</span></li><li><span>Pay</span></li></ol>
 <div data-step="1"><div hidden><label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Ticket type<select id="ticketType" style="width:100%;margin-top:6px;padding:12px;"><option value="sponsored_single">Sponsored Tickets — Single · ₦3,000</option><option value="wave_single">First Wave — Single · ₦7,000</option><option value="wave_group">First Wave — Group of 4 · ₦26,000</option></select></label>
       </div><div id="tkCards" role="radiogroup" aria-label="Ticket type"></div>
 <div class="tk-qty"><b>Quantity</b><button type="button" data-d="-1" aria-label="Fewer tickets">−</button><input id="ticketQty" type="number" min="1" max="50" step="1" value="1" inputmode="numeric" aria-label="Number of tickets" style="width:70px;padding:10px;text-align:center;"><button type="button" data-d="1" aria-label="More tickets">+</button></div>
@@ -1046,7 +1081,7 @@ a{color:inherit}
   function vendorPrepare(){
     if (vendorPkgsLoaded) return;
     vendorPkgsLoaded = true;
-    fetch('/api/content').then(function(r){ return r.json(); }).then(function(c){
+    fetch('/api/content',{cache:'no-cache'}).then(function(r){ return r.json(); }).then(function(c){
       var list = ((((c || {}).pages || {}).partner || {}).packages) || [], sel = document.getElementById('vendorPackage');
       list.forEach(function(p){
         if (!p || !p.name) return;
@@ -1701,8 +1736,8 @@ document.querySelectorAll('.video-card').forEach(function(card){
     tkEl('tkCards').innerHTML=Array.prototype.map.call(sel.options,function(o){
       var t=TICKET_SETTINGS[o.value];if(!t)return '';var a=availFor(o.value),n=t.admits||1;
       var c=t.card||{features:[]},on=o.value===sel.value,all=TK_OPEN[o.value],f=c.features||[],low=a.left!==null&&a.left<=SHOW_LEFT_BELOW;
-      return '<div class="tk-card tk-'+(c.color||'cream')+(on?' on':'')+'">'+(c.image?'<img src="'+tkSafe(c.image)+'" alt="" loading="lazy">':'')+'<div class="tk-body">'+(c.badge?'<span class="tk-badge">'+tkSafe(c.badge)+'</span>':'')+(c.when?'<small>'+tkSafe(c.when)+'</small>':'')+
-        '<h4>'+tkSafe(tkName(o))+'</h4><div class="tk-price">'+ticketMoney(t.price)+(c.was?' <s>'+c.was+'</s>':'')+'</div><small>Play by day + Rave by night \u00B7 admits '+n+(n>1?' people':' person')+'</small>'+
+      return '<div class="tk-card tk-'+(c.color||'cream')+(on?' on':'')+'">'+(c.image?'<img src="'+tkSafe(c.image)+'" alt="" loading="lazy">':'')+'<div class="tk-body">'+(c.badge?'<span class="tk-badge">'+tkSafe(c.badge)+'</span>':'')+(c.when?'<small class="tk-when">'+tkSafe(c.when)+'</small>':'')+
+        '<h4>'+tkSafe(tkName(o))+'</h4><div class="tk-price">'+ticketMoney(t.price)+(c.was?' <s>'+c.was+'</s>':'')+'</div><div class="tk-chips"><span>Day + Night</span><span>'+n+(n>1?' guests':' guest')+'</span></div>'+
         '<ul>'+(all?f:f.slice(0,4)).map(function(x){return '<li><span aria-hidden="true">'+tkSafe(x.icon||'\u2705')+'</span> '+tkSafe(x.text)+'</li>';}).join('')+'</ul>'+
         (f.length>4?'<button type="button" class="tk-more" data-more="'+tkSafe(o.value)+'">'+(all?'Show less':'See all '+f.length)+'</button>':'')+
         (!a.soldOut&&low?'<small><b>Only '+a.left+' left</b></small>':'')+(a.soldOut?'<small><b>Sold out</b></small>':'')+
@@ -2142,7 +2177,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
   }
 
   function start(){
-    fetch('/api/content',{credentials:'same-origin'})
+    fetch('/api/content',{credentials:'same-origin',cache:'no-cache'})
       .then(function(r){if(!r.ok)throw new Error('content '+r.status);return r.json();})
       .then(function(c){apply(c);restoreHash();openFromQuery();})
       .catch(function(e){console.warn('Using built-in content:',e.message);restoreHash();openFromQuery();});

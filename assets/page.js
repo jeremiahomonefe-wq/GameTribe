@@ -446,7 +446,7 @@
   var done=false;
   function once(c){if(done)return;done=true;go(c);}
   var timer=setTimeout(function(){once(FALLBACK);},2500);
-  fetch('/api/content',{credentials:'same-origin'})
+  fetch('/api/content',{credentials:'same-origin',cache:'no-cache'})
     .then(function(r){if(!r.ok)throw new Error('content '+r.status);return r.json();})
     .then(function(c){clearTimeout(timer);once(c);})
     .catch(function(e){console.warn('Using built-in content:',e.message);clearTimeout(timer);once(FALLBACK);});

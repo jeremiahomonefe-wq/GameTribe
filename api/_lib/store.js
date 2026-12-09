@@ -66,7 +66,7 @@ function migrate(saved) {
 let contentCache = { at: 0, value: null };
 export async function getContent({ cache = false } = {}) {
   if (!supabaseConfigured()) return DEFAULT_CONTENT;
-  if (cache && contentCache.value && Date.now() - contentCache.at < 30000) return contentCache.value;
+  if (cache && contentCache.value && Date.now() - contentCache.at < 3000) return contentCache.value;
   try {
     const rows = await sb('/rest/v1/site_content?key=eq.main&select=value');
     const saved = migrate(rows && rows[0] && rows[0].value);

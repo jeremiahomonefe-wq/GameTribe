@@ -282,6 +282,22 @@ td .small{color:var(--muted);font-size:12px}
 .chip-btn{border:1.5px solid #E0A100;background:#FFF1C9;color:#5A3E00;border-radius:999px;padding:6px 12px;font:800 12px var(--body,inherit);cursor:pointer;white-space:nowrap}
 .chip-btn.bad{border-color:var(--red,#E8342A);background:#FDE5E3;color:#8A1A12}
 .chip-btn[hidden]{display:none}
+
+.tkx{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;padding:22px;margin-bottom:18px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 10px 30px -22px rgba(28,20,16,.5)}
+.tkx h5{margin:22px 0 10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:10px}.tkx h5::after{content:"";flex:1;height:1px;background:var(--line)}
+.tkx-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.tkx-head>div{margin-right:auto}.tkx-head small{color:var(--muted)}
+.pill{display:inline-block;padding:3px 11px;border-radius:99px;font-size:11px;font-weight:800;background:#EFE8D8}.pill.ok{background:#DDF3E5;color:var(--ok)}
+.sws{display:flex;gap:10px;padding-top:4px}.sw{width:34px;height:34px;border-radius:50%;border:3px solid #fff;background:var(--c);box-shadow:0 0 0 1px var(--line);cursor:pointer}.sw.on{box-shadow:0 0 0 3px var(--ink)}
+.frow{display:flex;gap:6px;margin-bottom:8px}.frow select{width:74px}.frow input{flex:1;min-width:0}
+.tkx-prev{position:sticky;top:16px;align-self:start}.tkx-prev-t{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.pv{--ac:#FBB614;border-radius:20px;overflow:hidden;border:1px solid var(--line);border-top:5px solid var(--ac);background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 12%,#fff),#fff 60%);box-shadow:0 14px 30px -20px rgba(28,20,16,.5)}
+.pv-img{aspect-ratio:16/9;background:#EFE8D8 center/cover no-repeat;display:grid;place-items:center;font-size:12px;color:var(--muted);font-weight:700}.pv-b{padding:14px 16px 16px}.pv-b small{display:block;color:var(--muted);font-weight:700}
+.pv h4{margin:4px 0 0;font-size:16px}.pv-price{font-family:var(--display);font-size:26px;margin:2px 0 8px}.pv-price s{font-family:var(--body);font-size:13px;opacity:.6}
+.pv-badge{display:inline-block;background:var(--ac);color:#fff;font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;margin-bottom:6px}
+.pv-chips{display:flex;gap:6px}.pv-chips span{font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;background:color-mix(in srgb,var(--ac) 20%,#fff)}
+.pv ul{list-style:none;margin:12px 0 8px;padding:10px 0 0;border-top:1px dashed var(--line);font-size:13px}.pv li{display:flex;gap:8px;margin-bottom:6px}.pv li i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:color-mix(in srgb,var(--ac) 22%,#fff);flex:none}
+.pv-btn{margin-top:10px;text-align:center;padding:10px;border-radius:99px;border:2px solid var(--ink);font-weight:800;font-size:13px}
+@media(max-width:1100px){.tkx{grid-template-columns:1fr}.tkx-prev{position:static;order:-1;max-width:320px}}
 </style>
 </head>
 <body>
@@ -1127,54 +1143,64 @@ function blockHtml(b){
 /* ---------- tickets view ---------- */
 function tkAdmits(t){var n=parseInt(t.admits,10);return n>=1?n:(/group/i.test((t.id||'')+' '+(t.label||''))?4:1);}
 var TC_ICONS=['✅','🎟️','👥','🎮','🍔','🍹','🍾','🎵','🎨','📸','🛋️','⭐','🚪','🎁'];
-function ticketCardHtml(t,i){
-  var at=function(k){return 'data-tc="'+i+'" data-tck="'+k+'"';};
-  var opts=function(list,sel){return list.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===sel?' selected':'')+'>'+esc(o[1])+'</option>';}).join('');};
-  return '<details data-tco="'+i+'"'+(state.tcOpen===i?' open':'')+'><summary><b>Card design and what’s included</b></summary><div class="grid two">'+
-    '<div class="field"><label>Card image (landscape)</label>'+(t.image?'<img src="'+esc(t.image)+'" alt="" style="max-width:180px;display:block"><button class="btn btn-ghost sm" type="button" '+at('noimg')+'>Remove image</button>':'')+'<input type="file" accept="image/*" '+at('image')+'></div>'+
-    '<div class="field"><label>Card colour</label><select '+at('color')+'>'+opts([['cream','Cream'],['day','Day (gold)'],['night','Night (purple)'],['red','Red'],['green','Green']],t.color||'cream')+'</select></div>'+
-    '<div class="field"><label>Badge (optional)</label><input type="text" maxlength="30" '+at('badge')+' value="'+esc(t.badge||'')+'"></div>'+
-    '<div class="field"><label>Old price (optional, shown crossed out)</label><input type="number" min="0" '+at('wasPrice')+' value="'+esc(t.wasPrice||'')+'"></div></div>'+
-    '<label>What’s included</label>'+(t.features||[]).map(function(x,j){return '<div style="display:flex;gap:6px;margin-bottom:6px"><select style="width:70px" aria-label="Icon" data-j="'+j+'" '+at('icon')+'>'+opts(TC_ICONS.map(function(v){return [v,v];}),x.icon)+'</select><input type="text" maxlength="80" style="flex:1" aria-label="Benefit" data-j="'+j+'" '+at('text')+' value="'+esc(x.text)+'"><button class="btn btn-ghost sm" type="button" aria-label="Move up" data-j="'+j+'" '+at('up')+'>↑</button><button class="btn btn-ghost sm" type="button" aria-label="Remove" data-j="'+j+'" '+at('del')+'>✕</button></div>';}).join('')+
-    '<button class="btn btn-line sm" type="button" '+at('add')+'>+ Add benefit</button> <select aria-label="Copy list from another ticket" '+at('copy')+'><option value="">Copy list from…</option>'+state.content.tickets.map(function(o,k){return k!==i&&(o.features||[]).length?'<option value="'+k+'">'+esc(o.label)+'</option>':'';}).join('')+'</select></details>';
+var TC_COLORS={cream:['#FBB614','Gold'],day:['#F5A623','Day'],night:['#7B4DFF','Night'],red:['#E8342A','Red'],green:['#1E8E4E','Green']};
+function tcOpts(list,sel){return list.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===sel?' selected':'')+'>'+esc(o[1])+'</option>';}).join('');}
+function ticketPreviewHtml(t){
+  var c=TC_COLORS[t.color]||TC_COLORS.cream,src=t.image?srcUrl(t.image):'',n=tkAdmits(t),f=(t.features||[]).filter(function(x){return x.text;});
+  var d=state.content.event&&state.content.event.date,when=d&&!isNaN(Date.parse(d))?new Date(d).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'}):'';
+  return '<div class="pv" style="--ac:'+c[0]+'">'+(src?'<div class="pv-img" style="background-image:url(\''+esc(src).replace(/'/g,'%27')+'\')"></div>':'<div class="pv-img none">No image yet</div>')+
+    '<div class="pv-b">'+(t.badge?'<span class="pv-badge">'+esc(t.badge)+'</span>':'')+(when?'<small>'+esc(when)+'</small>':'')+'<h4>'+esc(t.label||'Ticket name')+'</h4>'+
+    '<div class="pv-price">₦'+Number(t.price||0).toLocaleString('en-NG')+(t.wasPrice>t.price?' <s>₦'+Number(t.wasPrice).toLocaleString('en-NG')+'</s>':'')+'</div>'+
+    '<div class="pv-chips"><span>Day + Night</span><span>'+n+(n>1?' guests':' guest')+'</span></div>'+
+    '<ul>'+f.slice(0,4).map(function(x){return '<li><i>'+esc(x.icon||'✅')+'</i>'+esc(x.text)+'</li>';}).join('')+'</ul>'+(f.length>4?'<small>+ '+(f.length-4)+' more (See all)</small>':'')+'<div class="pv-btn">Select</div></div></div>';
 }
+function ticketCardHtml(t,i){
+  var at=function(k,j){return 'data-tc="'+i+'" data-tck="'+k+'"'+(j===undefined?'':' data-j="'+j+'"');};
+  var swatches=Object.keys(TC_COLORS).map(function(k){return '<button type="button" class="sw'+((t.color||'cream')===k?' on':'')+'" style="--c:'+TC_COLORS[k][0]+'" '+at('color')+' data-val="'+k+'" title="'+TC_COLORS[k][1]+'" aria-label="'+TC_COLORS[k][1]+'"></button>';}).join('');
+  return '<h5>Card design</h5>'+fieldHtml({type:IMG,label:'Card image',help:'A landscape picture (about 16:9) looks best.'},t.image||'','tickets.'+i+'.image')+
+    '<div class="grid two"><div class="field"><label>Card colour</label><div class="sws">'+swatches+'</div></div>'+
+    '<div class="field"><label>Badge (optional)</label><input type="text" maxlength="30" placeholder="e.g. Best value" '+at('badge')+' value="'+esc(t.badge||'')+'"></div>'+
+    '<div class="field"><label>Old price (optional)</label><input type="number" min="0" '+at('wasPrice')+' value="'+esc(t.wasPrice||'')+'"><p class="help">Shown crossed out beside the real price.</p></div></div>'+
+    '<h5>What’s included</h5>'+(t.features||[]).map(function(x,j){return '<div class="frow"><select aria-label="Icon" '+at('icon',j)+'>'+tcOpts(TC_ICONS.map(function(v){return [v,v];}),x.icon)+'</select><input type="text" maxlength="80" aria-label="Benefit" '+at('text',j)+' value="'+esc(x.text)+'"><button class="btn btn-ghost sm" type="button" aria-label="Move up" '+at('up',j)+'>↑</button><button class="btn btn-ghost sm danger" type="button" aria-label="Remove" '+at('del',j)+'>✕</button></div>';}).join('')+
+    '<div class="row"><button class="btn btn-line sm" type="button" '+at('add')+'>+ Add benefit</button> <select aria-label="Copy list from another ticket" '+at('copy')+'><option value="">Copy list from…</option>'+state.content.tickets.map(function(o,k){return k!==i&&(o.features||[]).length?'<option value="'+k+'">'+esc(o.label)+'</option>':'';}).join('')+'</select></div>';
+}
+function ticketItemHtml(t,i){
+  return '<div class="tkx" data-tkx="'+i+'"><div class="tkx-main"><div class="tkx-head"><div><span class="pill '+(t.active?'ok':'off')+'">'+(t.active?'On sale':'Off')+'</span> <small>ID: '+esc(t.id)+'</small></div>'+
+    '<label class="switch"><input type="checkbox" data-tk="'+i+'" data-tkf="active" '+(t.active?'checked':'')+'> On sale</label><button class="btn btn-ghost sm danger" type="button" data-tkdel="'+i+'">Delete</button></div>'+
+    '<h5>Pricing &amp; stock</h5><div class="grid two"><div class="field"><label>Name shown to buyers</label><input type="text" data-tk="'+i+'" data-tkf="label" value="'+esc(t.label)+'"></div>'+
+    '<div class="field"><label>Price (₦, whole number)</label><input type="number" min="100" step="1" data-tk="'+i+'" data-tkf="price" value="'+esc(t.price)+'"></div>'+
+    '<div class="field"><label>People admitted per ticket</label><input type="number" min="1" max="20" step="1" data-tk="'+i+'" data-tkf="admits" value="'+esc(tkAdmits(t))+'"><p class="help">1 for a single ticket, 4 for a Group of 4.</p></div>'+
+    '<div class="field"><label>Max tickets to sell (0 = no limit)</label><input type="number" min="0" step="1" data-tk="'+i+'" data-tkf="capacity" value="'+esc(t.capacity||0)+'"><p class="help">When reached, the ticket shows SOLD OUT and the waitlist opens.</p></div></div>'+
+    ticketCardHtml(t,i)+'</div><aside class="tkx-prev"><div class="tkx-prev-t">Live preview</div><div data-tcprev="'+i+'">'+ticketPreviewHtml(t)+'</div></aside></div>';
+}
+function tkPrev(i){var el=document.querySelector('[data-tcprev="'+i+'"]');if(el)el.innerHTML=ticketPreviewHtml(state.content.tickets[i]);}
 function tcEdit(el,type){
   var i=+el.dataset.tc,k=el.dataset.tck,j=+el.dataset.j,t=state.content.tickets[i],list=t.features||(t.features=[]),redraw=true;
-  state.tcOpen=i;
   if(type==='click'){
     if(k==='add'){if(list.length>=20)return toast('Up to 20 benefits.',true);list.push({icon:'✅',text:''});}
     else if(k==='del')list.splice(j,1);
     else if(k==='up'){if(!j)return;list.splice(j-1,0,list.splice(j,1)[0]);}
-    else if(k==='noimg')t.image='';
+    else if(k==='color')t.color=el.dataset.val;
     else return;
   }else if(type==='change'){
-    if(k==='image'){var f=el.files[0];if(!f)return;toast('Uploading picture…');uploadFile(f,'images',function(){}).then(function(u){t.image=u;markDirty();render();toast('Picture added. Press Publish.');}).catch(function(e){toast(e.message,true);});return;}
     if(k!=='copy'||el.value==='')return;
     t.features=JSON.parse(JSON.stringify(state.content.tickets[+el.value].features));
   }else{
     redraw=false;
     if(k==='icon'||k==='text')list[j][k]=el.value;
     else if(k==='wasPrice')t.wasPrice=parseInt(el.value,10)||0;
-    else if(k==='color'||k==='badge')t[k]=el.value;
+    else if(k==='badge')t.badge=el.value;
     else return;
   }
-  markDirty();if(redraw)render();
+  markDirty();
+  if(redraw){var box=document.querySelector('[data-tkx="'+i+'"]');if(box){var y=window.scrollY;box.outerHTML=ticketItemHtml(t,i);window.scrollTo(0,y);}}else tkPrev(i);
 }
 ['click','change','input'].forEach(function(type){document.addEventListener(type,function(e){var el=e.target.closest&&e.target.closest('[data-tc]');if(el&&!(type==='click'&&el.tagName!=='BUTTON'))tcEdit(el,type);});});
 function ticketsHtml(){
   var arr=state.content.tickets||[];
   var h='<div class="notice">⚠ The price you set here is what Paystack will charge. The server checks every payment against these prices, so a changed price takes effect as soon as you publish.</div>';
   h+='<section class="card"><h3>Ticket types</h3><p class="help">Turn a ticket <b>off</b> to stop selling it. Avoid deleting a ticket someone may already be paying for.</p>';
-  arr.forEach(function(t,i){
-    h+='<div class="item"><div class="item-head"><b>'+esc(t.id)+'</b>'+
-      '<label class="switch"><input type="checkbox" data-tk="'+i+'" data-tkf="active" '+(t.active?'checked':'')+'> On sale</label>'+
-      '<button class="btn btn-ghost sm danger" type="button" data-tkdel="'+i+'">Delete</button></div>'+
-      '<div class="grid two"><div class="field"><label>Name shown to buyers</label><input type="text" data-tk="'+i+'" data-tkf="label" value="'+esc(t.label)+'"></div>'+
-      '<div class="field"><label>Price (₦, whole number)</label><input type="number" min="100" step="1" data-tk="'+i+'" data-tkf="price" value="'+esc(t.price)+'"></div>'+
-      '<div class="field"><label>People admitted per ticket</label><input type="number" min="1" max="20" step="1" data-tk="'+i+'" data-tkf="admits" value="'+esc(tkAdmits(t))+'"><p class="help">1 for a single ticket, 4 for a Group of 4. Buying 2 group tickets admits 8 people.</p></div>'+
-      '<div class="field"><label>Max tickets to sell (0 = no limit)</label><input type="number" min="0" step="1" data-tk="'+i+'" data-tkf="capacity" value="'+esc(t.capacity||0)+'"><p class="help">Counts tickets of this type. When this many are sold the ticket shows SOLD OUT and the waitlist opens.</p></div></div></div>';
-    h=h.replace(/<\/div>$/,'')+ticketCardHtml(t,i)+'</div>';
-  });
+  arr.forEach(function(t,i){h+=ticketItemHtml(t,i);});
   h+='<button class="btn btn-line" type="button" id="addTicket">+ Add ticket type</button></section>';
   var mq=getP(state.content,'ticketing.maxQuantity');
   h+='<section class="card"><h3>Buying several tickets at once</h3><p class="help">Buyers can pick a quantity at checkout and pay for it in one go. This is the most tickets one buyer can add to a single payment (they can always pay again for more).</p>'+
@@ -2380,7 +2406,7 @@ document.addEventListener('input',function(e){
   if(el.id==='salesSearch'){$('#salesBody').innerHTML=salesRows(el.value);return;}
   if(el.dataset.tk!==undefined){
     var tk=state.content.tickets[+el.dataset.tk],f=el.dataset.tkf;
-    tk[f]=el.type==='checkbox'?el.checked:(f==='price'?parseInt(el.value,10)||0:(f==='admits'?Math.min(20,Math.max(1,parseInt(el.value,10)||1)):(f==='capacity'?Math.max(0,parseInt(el.value,10)||0):el.value)));markDirty();return;
+    tk[f]=el.type==='checkbox'?el.checked:(f==='price'?parseInt(el.value,10)||0:(f==='admits'?Math.min(20,Math.max(1,parseInt(el.value,10)||1)):(f==='capacity'?Math.max(0,parseInt(el.value,10)||0):el.value)));markDirty();tkPrev(+el.dataset.tk);if(f==='active'){var pl=el.closest('.tkx').querySelector('.pill');pl.className='pill '+(el.checked?'ok':'off');pl.textContent=el.checked?'On sale':'Off';}return;
   }
   if(!el.dataset.bind)return;
   var type=el.dataset.type,v=el.value;

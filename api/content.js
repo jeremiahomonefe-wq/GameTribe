@@ -108,6 +108,6 @@ export default async function handler(req, res) {
   if (process.env.TURNSTILE_SITE_KEY && process.env.TURNSTILE_SECRET_KEY) {
     content.security = { turnstileSiteKey: process.env.TURNSTILE_SITE_KEY };
   }
-  res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=600');
+  res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate, s-maxage=5');
   return res.status(200).json(content);
 }

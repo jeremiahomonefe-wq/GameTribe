@@ -129,7 +129,7 @@
 <script src="/assets/page.js"></script>
 <script>(function(){
   var form=document.getElementById('findForm'),btn=document.getElementById('ftBtn'),msg=document.getElementById('ftMsg'),tsKey='',tsToken='',tsId=null;
-  fetch('/api/content').then(function(r){return r.json();}).then(function(c){
+  fetch('/api/content',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(c){
     tsKey=(c.security&&c.security.turnstileSiteKey)||'';
     if(!tsKey)return;
     var holder=document.createElement('div');holder.style.margin='10px 0';btn.parentNode.parentNode.insertBefore(holder,btn.parentNode);
