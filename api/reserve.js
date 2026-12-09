@@ -6,8 +6,8 @@
  * website carries on without a hold, so a fault here never stops a sale.
  */
 import crypto from 'crypto';
-import { getContent, getAvailability, createReservation, releaseReservation, ticketAdmits } from './_lib/store.js';
-import { supabaseConfigured } from './_lib/supabase.js';
+import { getContent, getAvailability, currentEvent, createReservation, releaseReservation, ticketAdmits } from './_lib/store.js';
+import { supabaseConfigured, sb } from './_lib/supabase.js';
 import { allow, clientIp } from './_lib/security.js';
 import { reportError } from './_lib/monitor.js';
 import { resolveCoupon, saleFields, sendTicketEmail, ticketNumberFor, cleanName, cleanPhone, siteOrigin } from './_lib/tickets.js';
@@ -42,6 +42,12 @@ export default async function handler(req, res) {
       return res.status(400).json({ couponError: true, message: error.message || 'This promo code cannot be used.' });
     }
     await bumpEvent('checkout_start');
+    if (supabaseConfigured() && coupon.unitPrice > 0 && validEmail(normEmail(buyer.email))) {
+      /* Remember who reached payment, so the team can follow up if they never finish. Fails quietly. */
+      try {
+        await sb('/rest/v1/checkout_leads', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: { email: normEmail(buyer.email), name: cleanName(buyer.name), ticket_type: ticket.id, quantity: qty, event_id: (await currentEvent()).id } });
+      } catch (e) { /* table not created yet */ }
+    }
     if (!supabaseConfigured()) return res.status(200).json({ reference: newRef(), hold: false, unitPrice: coupon.unitPrice, total: coupon.unitPrice * qty, coupon });
 
     /* A buyer who goes back and tries again gives up their earlier hold. */

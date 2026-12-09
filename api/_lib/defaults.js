@@ -12,7 +12,7 @@ export const DEFAULT_CONTENT = {
   },
 
   event: {
-    date: '2026-11-27T17:00:00+01:00',
+    date: '2027-05-30T12:00:00+01:00',
     guestCount: '200+',
     venueName: 'Find The Venue',
     address: 'Ojeta Primary School, Campus 2 Road, Abraka, Delta State',
@@ -32,7 +32,7 @@ export const DEFAULT_CONTENT = {
 
   hero: {
     pillBrand: '🎲 Game Tribe Fest',
-    pillDate: '📅 27 Nov 2026',
+    pillDate: '📅 30 May 2027',
     pillPlace: '📍 Abraka, Delta State',
     titleA: 'Game',
     titleB: 'Tribe',
@@ -177,7 +177,7 @@ export const DEFAULT_CONTENT = {
 
   footer: {
     about: 'Play, connect and repeat in Abraka.',
-    copyright: 'All rights reserved 2026, Game Tribe Fest.',
+    copyright: 'All rights reserved 2027, Game Tribe Fest.',
     tagline: 'Games • Banters • Hangout • Connect'
   },
 
@@ -275,7 +275,7 @@ export const DEFAULT_CONTENT = {
           id: 'event',
           title: 'The Event',
           items: [
-            { q: 'When and where is Game Tribe Fest?', a: 'Game Tribe Fest 2026 holds on 27 November 2026 at Ojeta Primary School, Campus 2 Road, Abraka, Delta State.' },
+            { q: 'When and where is Game Tribe Fest?', a: 'Game Tribe Fest 2026 holds on 30 May 2027 at Ojeta Primary School, Campus 2 Road, Abraka, Delta State.' },
             { q: 'What happens on the day?', a: 'A full day of games, banter and hangout: giant archery, giant Jenga, the jumbo hopscotch mat, tug of war and more, with vendors and great company.' },
             { q: 'Is this the first Game Tribe Fest?', a: 'Yes, 2026 is our very first edition. Come be part of the story from the start.' },
             { q: 'How do I find the venue?', a: 'There is a map on the homepage under “Find The Venue”, with a button that opens the location in Google Maps.' }
@@ -403,8 +403,8 @@ export const DEFAULT_CONTENT = {
       title: 'Put your brand',
       highlight: 'in the game.',
       intro: 'Show up where gamers, creators, students and culture lovers come to play, connect and make memories in Abraka.',
-      subline: 'Advertising packages for Game Tribe Fest 2026.',
-      chips: [{ text: '27 Nov 2026' }, { text: 'Ojeta Primary School, Abraka' }],
+      subline: 'Advertising packages for Game Tribe Fest × Color Festival 2027.',
+      chips: [{ text: '30 May 2027' }, { text: 'Ojeta Primary School, Abraka' }],
       heroImage: '',
       stats: [
         { value: '01', label: 'Festival day of energy' },
@@ -433,7 +433,7 @@ export const DEFAULT_CONTENT = {
         { title: 'Be seen', text: 'Bring your story to the spaces where the tribe is already gathering.' },
         { title: 'Be remembered', text: 'Create the kind of real-life interaction that outlasts the event day.' }
       ],
-      ticker: ['🔥 Game Tribe Fest 2026', '27 November 2026', 'Abraka, Delta State', 'Games • Banters • Hangout • Connect'],
+      ticker: ['🔥 Game Tribe Fest × Color Festival', '30 May 2027', 'Abraka, Delta State', 'Games • Banters • Hangout • Connect'],
       requirementsTitle: 'Content & registration requirements',
       requirements: [
         { title: 'Content submission', text: 'All brand content must be shared with the Game Tribe team for review and approval before it is displayed.' },

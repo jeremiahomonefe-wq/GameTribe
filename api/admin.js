@@ -40,10 +40,13 @@ const PERMS = {
   communications: new Set(['me', 'vendors-list', 'vendor-update', 'announce-list', 'announce-preview', 'announce-test', 'announce-create', 'announce-send', 'waitlist-list', 'waitlist-remove', 'feedback-list', 'feedback-send', 'feedback-test']),
   insights: new Set(['me', 'reports', 'funnel', 'feedback-list'])
 };
+PERMS.communications.add('abandoned-list'); PERMS.communications.add('abandoned-remind');
 PERMS.sponsors = new Set(['me', 'content', 'save', 'sign-upload', 'vendors-list', 'vendor-update']);
 /* Event manager: everything the other team roles can do, and nothing owner-only. */
 PERMS.manager = new Set(Object.values(PERMS).filter(Boolean).flatMap((s) => [...s]));
 /* Website settings only the main admin may change. */
+const stable = (v) => (Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}' : JSON.stringify(v));
+const contentRev = (c) => crypto.createHash('sha1').update(stable(c)).digest('hex').slice(0, 16);
 const OWNER_KEYS = ['event', 'tickets', 'ticketing', 'coupons', 'currentEvent', 'pastEvents', 'teamColors'];
 
 /* Everyone who can see event data may ask which events exist (names and counts only). */
@@ -481,14 +484,21 @@ export default async function handler(req, res) {
     }
 
     if (action === 'content' && req.method === 'GET') {
-      return res.status(200).json(await getContent());
+      const live = await getContent();
+      return res.status(200).json({ ...live, _rev: contentRev(live) });
     }
 
     if (action === 'save' && req.method === 'POST') {
       if (!supabaseConfigured()) {
         return res.status(503).json({ message: 'Supabase is not connected yet (see README step 2).' });
       }
-      let { content } = await readBody(req);
+      const reqBody = await readBody(req);
+      let { content } = reqBody;
+      const baseRev = content && typeof content === 'object' ? content._rev : '';
+      if (content && typeof content === 'object') delete content._rev;
+      if (baseRev && !reqBody.force && baseRev !== contentRev(await getContent())) {
+        return res.status(409).json({ conflict: true, message: 'Someone else published changes after you opened this page.' });
+      }
       if (role !== 'owner' && content && typeof content === 'object') {
         const live = await getContent();
         const mine = team.roleList(role);
@@ -505,7 +515,7 @@ export default async function handler(req, res) {
       await saveContent(content);
       if (content.currentEvent.id !== before.id) await sec.audit(req, who.name, role, 'event_switched', before.id + ' -> ' + content.currentEvent.id);
       await sec.audit(req, who.name, role, 'content_published');
-      return res.status(200).json({ ok: true, savedAt: new Date().toISOString() });
+      return res.status(200).json({ ok: true, savedAt: new Date().toISOString(), rev: contentRev(await getContent()) });
     }
 
     if (action === 'sign-upload' && req.method === 'POST') {
@@ -818,13 +828,50 @@ export default async function handler(req, res) {
       const events = await readEvents(30);
       const sales = await listSales({ event: 'all' });   /* a 30-day view by date, so it covers every event */
       const days = {};
-      const touch = (day) => days[day] || (days[day] = { day, view: 0, session: 0, checkout_start: 0, merch_checkout: 0, paid: 0 });
+      const touch = (day) => days[day] || (days[day] = { day, view: 0, session: 0, checkout_start: 0, merch_checkout: 0, ticket_open: 0, ticket_details: 0, ticket_pay: 0, paid: 0 });
       events.rows.forEach((row) => { if (row && row.event) touch(row.day)[row.event] = Number(row.count) || 0; });
       const since = lagosDay(Date.now() - 29 * 86400000);
       sales.forEach((sale) => { const day = lagosDay(new Date(sale.paid_at || sale.created_at || Date.now()).getTime()); if (day >= since) touch(day).paid += 1; });
       const list = Object.values(days).sort((a, b) => (a.day < b.day ? -1 : 1));
-      const totals = list.reduce((t, d) => { Object.keys(d).forEach((k) => { if (k !== 'day') t[k] = (t[k] || 0) + d[k]; }); return t; }, { view: 0, session: 0, checkout_start: 0, merch_checkout: 0, paid: 0 });
+      const totals = list.reduce((t, d) => { Object.keys(d).forEach((k) => { if (k !== 'day') t[k] = (t[k] || 0) + d[k]; }); return t; }, { view: 0, session: 0, checkout_start: 0, merch_checkout: 0, ticket_open: 0, ticket_details: 0, ticket_pay: 0, paid: 0 });
       return res.status(200).json({ configured: events.configured, days: list, totals });
+    }
+    if (action === 'abandoned-list' && req.method === 'GET') {
+      try {
+        const eid = (await currentEvent()).id;
+        const old = new Date(Date.now() - 30 * 60 * 1000).toISOString(), recent = new Date(Date.now() - 7 * 86400000).toISOString();
+        const leads = (await sb('/rest/v1/checkout_leads?select=email,name,ticket_type,quantity,created_at&reminded_at=is.null&event_id=eq.' + encodeURIComponent(eid) + '&created_at=lt.' + encodeURIComponent(old) + '&created_at=gte.' + encodeURIComponent(recent) + '&order=created_at.desc&limit=500')) || [];
+        const sales = await listSales();
+        const bought = new Map();
+        sales.forEach((s) => { const e = String(s.email || '').toLowerCase(); const t = Date.parse(s.created_at || s.paid_at || 0); if (e && t > (bought.get(e) || 0)) bought.set(e, t); });
+        const seen = new Set(), out = [];
+        for (const l of leads) {
+          if (seen.has(l.email)) continue; seen.add(l.email);
+          if ((bought.get(l.email) || 0) > Date.parse(l.created_at) - 60000) continue;
+          out.push(l);
+        }
+        return res.status(200).json({ ready: true, leads: out });
+      } catch (e) {
+        return res.status(200).json({ ready: false, leads: [] });
+      }
+    }
+    if (action === 'abandoned-remind' && req.method === 'POST') {
+      if (!(await sec.allow('abandoned-remind', who.name || 'team', 10, 3600 * 1000))) return res.status(429).json({ message: 'Please wait before sending more reminders.' });
+      const body = await readBody(req);
+      const emails = [...new Set((Array.isArray(body.emails) ? body.emails : []).map((e) => team.normEmail(e)).filter((e) => team.validEmail(e)))].slice(0, 100);
+      if (!emails.length) return res.status(400).json({ message: 'Choose who to remind.' });
+      const content = await getContent(), eventName = (content.currentEvent && content.currentEvent.name) || 'Game Tribe Fest';
+      const origin = siteOrigin(req);
+      let sent = 0, failed = 0;
+      for (const email of emails) {
+        const lead = ((await sb('/rest/v1/checkout_leads?select=name&reminded_at=is.null&email=eq.' + encodeURIComponent(email) + '&order=created_at.desc&limit=1')) || [])[0];
+        if (!lead) continue;
+        const first = String(lead.name || '').split(' ')[0] || 'there';
+        const ok = await sendMail(simpleMail({ to: email, subject: 'Your ' + eventName + ' tickets are waiting', lines: ['Hi ' + first + ',', 'You started getting tickets for ' + eventName + ' but did not finish. Your tickets are not being held, so grab them while they are still available:', origin + '/?tickets=1', 'If you already sorted this out, please ignore this email. See you there!'] }));
+        if (ok) { sent += 1; await sb('/rest/v1/checkout_leads?email=eq.' + encodeURIComponent(email) + '&reminded_at=is.null', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { reminded_at: new Date().toISOString() } }); } else failed += 1;
+      }
+      await sec.audit(req, who.name, role, 'abandoned_reminders', sent + ' sent, ' + failed + ' failed');
+      return res.status(200).json({ ok: true, sent, failed });
     }
     if (action === 'backup-send' && req.method === 'POST') {
       if (!(await sec.allow('backup-send', 'owner', 6, 3600 * 1000))) return res.status(429).json({ message: 'Please wait before requesting another backup.' });

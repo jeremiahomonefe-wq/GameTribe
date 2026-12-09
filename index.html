@@ -4,8 +4,8 @@
 <script>(function(){var n=0,seen={};function send(m,s,l,a){try{if(n>=5)return;var k=m+'|'+s+'|'+l;if(seen[k])return;seen[k]=1;n++;var b=JSON.stringify({message:String(m).slice(0,300),source:String(s||'').slice(0,200),line:l||0,page:location.pathname,area:a||'browser'});if(navigator.sendBeacon){navigator.sendBeacon('/api/health?report=1',new Blob([b],{type:'application/json'}));}else{fetch('/api/health?report=1',{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true});}}catch(e){}}window.addEventListener('error',function(e){if(!e.filename||e.filename.indexOf(location.origin)!==0)return;send(e.message,e.filename,e.lineno);});window.addEventListener('unhandledrejection',function(e){var r=e.reason;send(r&&r.message?r.message:String(r),'promise',0);});window.gtReport=send;})();</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Game Tribe Fest — Abraka</title>
-<meta name="description" content="Game Tribe Fest, Abraka: a full-day playground for gamers, creators, students and music lovers. Pick your game, meet your people and enjoy the tribe.">
+<title>Game Tribe Fest × Color Festival 2027</title>
+<meta name="description" content="Two experiences. One big festival. Play by day, rave by night. Game Tribe Fest × Color Festival, 30 May 2027.">
 <meta name="theme-color" content="#E8342A">
 <link rel="icon" href="/assets/logo.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -497,7 +497,7 @@ a{color:inherit}
 @media(prefers-reduced-motion:reduce){.ev-past{transition:none}}
 </style>
 
-<meta property="og:site_name" content="Game Tribe Fest"><meta property="og:type" content="website"><meta property="og:title" content="Game Tribe Fest — Abraka"><meta property="og:description" content="Abraka, your next big play date is here. Games, banters, hangout, connect."><meta property="og:url" content="https://www.gametribeng.com/"><meta property="og:image" content="https://www.gametribeng.com/assets/og-image.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Game Tribe Fest 2026, 27 November, Abraka"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Game Tribe Fest — Abraka"><meta name="twitter:description" content="Abraka, your next big play date is here. Games, banters, hangout, connect."><meta name="twitter:image" content="https://www.gametribeng.com/assets/og-image.jpg"><link rel="canonical" href="https://www.gametribeng.com/">
+<meta property="og:site_name" content="Game Tribe Fest"><meta property="og:type" content="website"><meta property="og:title" content="Game Tribe Fest × Color Festival 2027"><meta property="og:description" content="Two experiences. One big festival. Play by day, rave by night. 30 May 2027."><meta property="og:url" content="https://www.gametribeng.com/"><meta property="og:image" content="https://www.gametribeng.com/assets/og-image.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Game Tribe Fest 2026, 27 November, Abraka"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Game Tribe Fest × Color Festival 2027"><meta name="twitter:description" content="Two experiences. One big festival. Play by day, rave by night. 30 May 2027."><meta name="twitter:image" content="https://www.gametribeng.com/assets/og-image.jpg"><link rel="canonical" href="https://www.gametribeng.com/">
 </head>
 <body>
 <script defer src="/assets/icons.js"></script>
@@ -557,7 +557,7 @@ a{color:inherit}
     <div class="hero-in">
       <div class="pills">
         <span class="pill pill-yellow" data-c="hero.pillBrand">🎲 Game Tribe Fest</span>
-        <span class="pill pill-glass" data-c="hero.pillDate">📅 27 Nov 2026</span>
+        <span class="pill pill-glass" data-c="hero.pillDate">📅 30 May 2027</span>
         <span class="pill pill-glass" data-c="hero.pillPlace">📍 Abraka, Delta State</span>
       </div>
       <h1 class="display"><span class="y" data-c="hero.titleA">Game</span> <span class="r" data-c="hero.titleB">Tribe</span></h1>
@@ -887,7 +887,7 @@ a{color:inherit}
       </div>
     </div>
     <div class="foot-bar">
-      <p data-c="footer.copyright">All rights reserved 2026, Game Tribe Fest.</p>
+      <p data-c="footer.copyright">All rights reserved 2027, Game Tribe Fest.</p>
       <p data-c="footer.tagline">Games • Banters • Hangout • Connect</p>
     </div>
   </div>
@@ -955,7 +955,7 @@ a{color:inherit}
 <div data-step="1"><div hidden><label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Ticket type<select id="ticketType" style="width:100%;margin-top:6px;padding:12px;"><option value="sponsored_single">Sponsored Tickets — Single · ₦3,000</option><option value="wave_single">First Wave — Single · ₦7,000</option><option value="wave_group">First Wave — Group of 4 · ₦26,000</option></select></label>
       </div><div id="tkCards" role="radiogroup" aria-label="Ticket type"></div>
 <div class="tk-qty"><b>Quantity</b><button type="button" data-d="-1" aria-label="Fewer tickets">−</button><input id="ticketQty" type="number" min="1" max="50" step="1" value="1" inputmode="numeric" aria-label="Number of tickets" style="width:70px;padding:10px;text-align:center;"><button type="button" data-d="1" aria-label="More tickets">+</button></div>
-<div id="ticketQtyQuick" hidden></div><p class="qty-hint" id="ticketQtyHint"></p></div>
+<p class="qty-hint" id="tkRefNote"></p><div id="ticketQtyQuick" hidden></div><p class="qty-hint" id="ticketQtyHint"></p></div>
 <div data-step="2" hidden><label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Full name<input id="ticketName" type="text" autocomplete="name" required style="width:100%;margin-top:6px;padding:12px;"></label>
       <label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Email address<input id="ticketEmail" type="email" autocomplete="email" required style="width:100%;margin-top:6px;padding:12px;"></label>
       <label style="display:block;margin:10px 0;font-size:12px;font-weight:700;">Phone number<input id="ticketPhone" type="tel" autocomplete="tel" required style="width:100%;margin-top:6px;padding:12px;"></label>
@@ -1399,8 +1399,8 @@ a{color:inherit}
 </script>
 
 <script>
-  // Countdown timer to 27 Nov 2026 (assumed 5:00 PM WAT event start)
-  var EVENT_DATE = new Date('2026-11-27T17:00:00+01:00').getTime();
+  // Countdown timer to 30 May 2027 (12:00 PM WAT fallback; the real date comes from the dashboard)
+  var EVENT_DATE = new Date('2027-05-30T12:00:00+01:00').getTime();
   function updateCountdown(){
     var now = new Date().getTime();
     var diff = EVENT_DATE - now;
@@ -1650,7 +1650,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
 
   function openTicketModal(){
     var modal=document.getElementById('ticketPurchaseOverlay');
-    modal.style.display='flex';tkRender();
+    modal.style.display='flex';tkBeacon('ticket_open');tkRender();
     modal.setAttribute('aria-hidden','false');
     document.body.style.overflow='hidden';
     loadAvailability();
@@ -1726,6 +1726,9 @@ document.querySelectorAll('.video-card').forEach(function(card){
 
 
   var TK_STEP=1,TK_OPEN={};
+  function tkBeacon(e){try{if(navigator.doNotTrack==='1')return;if(navigator.sendBeacon)navigator.sendBeacon('/api/health?event='+e);else fetch('/api/health?event='+e,{method:'POST',keepalive:true});}catch(x){}}
+  function tkRef(){var r=window.GT_REF;if(!r){try{r=sessionStorage.getItem('gt_ref');}catch(e){}}return /^[A-Z0-9_-]{2,32}$/.test(r||'')?r:'';}
+  function tkApplyRef(){var r=tkRef(),i=tkEl('ticketCoupon'),b=tkEl('ticketCouponApply');if(r&&i&&b&&!(ACTIVE_COUPON&&ACTIVE_COUPON.code===r)&&!b.disabled){i.value=r;b.click();var d=i.closest('details');if(d)d.open=true;}}
   function tkEl(i){return document.getElementById(i);}
   function tkSafe(v){return String(v).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';';});}
   function tkName(o){return o?o.text.split(' \u00B7 ')[0]:'';}
@@ -1755,6 +1758,8 @@ document.querySelectorAll('.video-card').forEach(function(card){
     tkEl('tkNext').hidden=TK_STEP===3||(sold&&TK_STEP===2);
     tkEl('tkNext').textContent=sold?'Join waitlist':'Continue';
     tkEl('tkPayWrap').hidden=TK_STEP!==3;
+    if(TK_STEP===3)tkApplyRef();
+    var rn=tkEl('tkRefNote');if(rn)rn.textContent=tkRef()&&TK_STEP===1?'Promo code '+tkRef()+' will be applied at the last step.':'';
     var closed=!Array.prototype.some.call(sel.options,function(o){return TICKET_SETTINGS[o.value];});
     tkEl('ticketSummary').hidden=closed;
     document.querySelector('.tk-prog').style.display=closed?'none':'';
@@ -1770,7 +1775,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
     if(TK_STEP===3)tkEl('tkReview').innerHTML='<b>'+getTicketQty()+' \u00D7 '+tkSafe(tkName(sel.options[sel.selectedIndex]))+'</b> <button type="button" data-go="1">Edit</button><br>'+['ticketName','ticketEmail','ticketPhone'].map(function(i){return tkSafe(tkEl(i).value);}).join('<br>')+' <button type="button" data-go="2">Edit</button>';
   }
   function tkPayLabel(){var b=tkEl('ticketPayButton');if(b&&!b.disabled){var t=tkTotal();b.textContent=t?'Pay '+ticketMoney(t):'Get free ticket';}}
-  function tkGo(n){TK_STEP=n;showTicketStatus('');tkRender();}
+  function tkGo(n){if(n>TK_STEP){if(n===2)tkBeacon('ticket_details');if(n===3)tkBeacon('ticket_pay');}TK_STEP=n;showTicketStatus('');tkRender();}
   function tkValid(){
     var ok=true;
     [['ticketName',/\S{2,}/,'Enter your full name.'],['ticketEmail',/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,'Enter a valid email address.'],['ticketPhone',/^\+?[\d\s()-]{7,}$/,'Enter a valid phone number.']].forEach(function(r){
@@ -1996,8 +2001,8 @@ document.querySelectorAll('.video-card').forEach(function(card){
     /* promoter links: /?ref=CODE opens ticket checkout with the code already applied */
     var ref=String(q.get('ref')||q.get('promo')||'').trim().toUpperCase();
     if(/^[A-Z0-9_-]{2,32}$/.test(ref)&&typeof window.openTicketModal==='function'){
+      window.GT_REF=ref;try{sessionStorage.setItem('gt_ref',ref);}catch(e){}
       try{window.openTicketModal();}catch(e){}
-      setTimeout(function(){var i=document.getElementById('ticketCoupon'),b=document.getElementById('ticketCouponApply');if(i&&b){i.value=ref;b.click();}},500);
       try{history.replaceState(null,'',location.pathname+location.hash);}catch(e){}
       return;
     }

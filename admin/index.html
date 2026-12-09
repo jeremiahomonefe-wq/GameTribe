@@ -386,7 +386,7 @@ var SECTIONS=[
  {id:'hero',icon:'home',title:'Top of page',blocks:[
   {title:'Headline',fields:[
    {path:'hero.pillBrand',label:'Yellow tag',type:T},
-   {path:'hero.pillDate',label:'Date tag',type:T,help:'Written by hand (for example “27 Nov 2026”). Change it when you change the date.'},
+   {path:'hero.pillDate',label:'Date tag',type:T,help:'Written by hand (for example “30 May 2027”). Change it when you change the date.'},
    {path:'hero.pillPlace',label:'Place tag',type:T},
    {path:'hero.titleA',label:'Big title, first word (yellow)',type:T},
    {path:'hero.titleB',label:'Big title, second word (red)',type:T},
@@ -949,13 +949,14 @@ function loadSection(id){
 });})();
 function eventSlug(v){return String(v||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');}
 
-function save(){
+function save(force){
   var oldId='',newId='';
   try{oldId=eventSlug(((JSON.parse(state.saved)||{}).currentEvent||{}).id);}catch(e){}
   newId=eventSlug((state.content.currentEvent||{}).id);
   if(oldId&&newId&&oldId!==newId&&!confirm('You are changing the current event from "'+oldId+'" to "'+newId+'".\n\nFrom now on, new ticket sales, waitlist sign-ups and feedback belong to the new event, ticket availability starts counting from zero, and the gate only admits tickets for the new event.\n\nEarlier events stay in the dashboard under the event switcher.\n\nContinue?'))return;
   var b=$('#saveBtn');b.disabled=true;b.textContent='Publishing…';
-  api('save',{body:{content:state.content}}).then(function(){
+  api('save',{body:{content:state.content,force:force===true}}).then(function(r){
+    if(r&&r.rev)state.content._rev=r.rev;
     state.saved=JSON.stringify(state.content);state.dirty=false;
     if(oldId!==newId){state.event='';state.sales=null;state.reports=null;state.feedback=null;state.photos=null;state.coupons=null;}
     loadEvents();
@@ -963,6 +964,10 @@ function save(){
     setTimeout(function(){delete s.dataset.keep;markDirty();},6000);
   }).catch(function(e){
     if(e.status===401){showLogin();return;}
+    if(e.status===409){
+      if(confirm('Someone else published changes after you opened this page.\n\nOK = publish anyway (their changes will be replaced by yours).\nCancel = do not publish. Copy what you need, reload this page, and apply your edits again.')){b.classList.remove('pulse');b.textContent='Publish changes';b.disabled=false;return save(true);}
+      toast('Not published. Reload the page to see the latest version.',true);return;
+    }
     toast(e.message,true);
   }).then(function(){b.classList.remove('pulse');b.textContent='Publish changes';b.disabled=!state.dirty;});
 }
@@ -1116,7 +1121,7 @@ document.addEventListener('click',function(e){
   });}
   if(btn.dataset.sparc==='move'){
     if(!logoCount(sp.groups))return toast('There are no current logos to archive.',true);
-    var year=(prompt('Which event year are these sponsors from?','2026')||'').trim();
+    var year=(prompt('Which event year are these sponsors from?',String(new Date().getFullYear()-(new Date().getMonth()<5?1:0)))||'').trim();
     if(!year)return;
     if(!/^20\d\d$/.test(year))return toast('Enter a year like 2026.',true);
     var entry=list.filter(function(a){return a.year===year;})[0];
@@ -1795,11 +1800,11 @@ function annTemplate(kind){
   var day=lagosDate(start),dayBefore=lagosDate(new Date(start.getTime()-86400000));
   var d=state.annDraft;
   if(kind==='day'){
-    d.audience='tickets_all';d.subject='Tomorrow: Game Tribe Fest 2026';
+    d.audience='tickets_all';d.subject='Tomorrow: '+((state.content.currentEvent||{}).name||'Game Tribe Fest');
     d.body='Hi {name},\n\nGame Tribe Fest is tomorrow!\n\nWhen: '+when+'\nWhere: '+where+maps+'\n\nPlease have your ticket QR code ready at the entrance. Open your ticket email, or find it any time at the “Find my ticket” page on our website.\n\nSee you there,\nThe Game Tribe team';
     d.scheduledFor=dayBefore+'T07:00';
   }else{
-    d.audience='tickets_not_in';d.subject='Today: Game Tribe Fest 2026';
+    d.audience='tickets_not_in';d.subject='Today: '+((state.content.currentEvent||{}).name||'Game Tribe Fest');
     d.body='Hi {name},\n\nIt is happening today!\n\nWhen: '+when+'\nWhere: '+where+maps+'\n\nHave your ticket QR code ready at the entrance.\n\nSee you soon,\nThe Game Tribe team';
     d.scheduledFor=day+'T07:00';
   }
@@ -2011,13 +2016,36 @@ function couponsHtml(){
   return h+'<div class="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Final price</th><th>Tickets</th><th>Status</th><th>Uses</th><th></th></tr></thead><tbody>'+coupons.map(function(c){var types=(c.ticket_types||[]).map(function(id){var t=tickets.filter(function(x){return x.id===id;})[0];return t?t.label:id;}).join(', ')||'All tickets';return '<tr><td><code>'+esc(c.code)+'</code></td><td>'+esc(c.name)+'</td><td>'+naira(c.final_price)+'</td><td style="min-width:160px">'+esc(types)+'</td><td>'+(c.active?'<span class="badge ok">Active</span>':'<span class="badge warn">Inactive</span>')+'</td><td>'+esc(c.uses||0)+'</td><td><button class="btn btn-line sm" type="button" data-act="coupon-link" data-code="'+esc(c.code)+'" title="Copy a link that opens ticket checkout with this code already applied">Copy link</button> <button class="btn btn-line sm" type="button" data-act="coupon-edit" data-code="'+esc(c.code)+'">Edit</button> <button class="btn btn-ghost sm danger" type="button" data-act="coupon-delete" data-code="'+esc(c.code)+'">Delete</button></td></tr>';}).join('')+'</tbody></table></div></section>';
 }
 function loadCoupons(){state.coupons=null;render();api('coupon-list').then(function(data){state.coupons=data;render();}).catch(function(error){if(error.status===401)return showLogin();toast(error.message,true);});}
+function stepsHtml(t){
+  if(!t.ticket_open)return '';
+  var rows=[['Opened the ticket window',t.ticket_open],['Chose a ticket and continued',t.ticket_details],['Filled in details and reached payment',t.ticket_pay],['Started payment',t.checkout_start],['Paid',t.paid]];
+  return '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Ticket window steps</th><th>People</th><th>Of those who opened</th></tr></thead><tbody>'+rows.map(function(r){var n=r[1]||0;return '<tr><td>'+esc(r[0])+'</td><td>'+esc(n)+'</td><td>'+(t.ticket_open?Math.min(100,Math.round(n/t.ticket_open*1000)/10)+'%':'—')+'</td></tr>';}).join('')+'</tbody></table></div>';
+}
+function abandonedHtml(){
+  if(!hasRole(['owner','manager','communications']))return '';
+  var a=state.abandoned,h='<section class="card"><div class="item-head"><h3>Abandoned checkouts</h3><span><button class="btn btn-line sm" type="button" data-ab="load">'+(a?'Refresh':'Show list')+'</button></span></div><p class="help">People who reached the payment step in the last 7 days, left more than 30 minutes ago and have not bought since. Each person can be reminded once.</p>';
+  if(!a)return h+'</section>';
+  if(!a.ready)return h+'<div class="notice">Run <b>supabase-new-features.sql</b> once in the Supabase SQL editor to switch this on.</div></section>';
+  if(!a.leads.length)return h+'<div class="empty">No abandoned checkouts to follow up right now.</div></section>';
+  var names={};(state.content&&state.content.tickets||[]).forEach(function(t){names[t.id]=t.label;});
+  return h+'<div class="row" style="margin-bottom:10px"><button class="btn btn-red sm" type="button" data-ab="all">Remind everyone ('+a.leads.length+')</button></div><div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Ticket</th><th>Started</th><th></th></tr></thead><tbody>'+a.leads.map(function(l){return '<tr><td>'+esc(l.name)+'</td><td>'+esc(l.email)+'</td><td>'+esc(l.quantity)+' × '+esc(names[l.ticket_type]||l.ticket_type)+'</td><td>'+esc(new Date(l.created_at).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}))+'</td><td><button class="btn btn-ghost sm" type="button" data-ab="one" data-email="'+esc(l.email)+'">Remind</button></td></tr>';}).join('')+'</tbody></table></div></section>';
+}
+document.addEventListener('click',function(e){
+  var b=e.target.closest&&e.target.closest('[data-ab]');if(!b)return;
+  var mode=b.dataset.ab;
+  if(mode==='load'){b.disabled=true;api('abandoned-list').then(function(d){state.abandoned=d;render();}).catch(function(err){if(err.status===401)return showLogin();toast(err.message,true);b.disabled=false;});return;}
+  var emails=mode==='all'?state.abandoned.leads.map(function(l){return l.email;}):[b.dataset.email];
+  if(!confirm('Send a reminder email to '+emails.length+' '+(emails.length===1?'person':'people')+'? Each person only gets one.'))return;
+  b.disabled=true;
+  api('abandoned-remind',{body:{emails:emails}}).then(function(r){toast('Sent '+r.sent+(r.failed?', '+r.failed+' failed':'')+' ✓');return api('abandoned-list');}).then(function(d){state.abandoned=d;render();}).catch(function(err){if(err.status===401)return showLogin();toast(err.message,true);b.disabled=false;});
+});
 function funnelHtml(){
   var f=state.funnel;
   if(!f)return '<section class="card"><div class="item-head"><h3>Visitors to buyers</h3></div><div class="empty">Loading…</div></section>';
   if(f.failed||!f.configured)return '<section class="card"><div class="item-head"><h3>Visitors to buyers</h3></div><div class="notice">Visitor counting is not switched on yet. Run <b>supabase/features.sql</b> once in the Supabase SQL editor to start counting visits and checkouts. Ticket sales below still work without it.</div></section>';
   var t=f.totals||{},pct=function(a,b){return b?Math.round(a/b*1000)/10+'%':'—';},days=(f.days||[]).slice(-14).reverse();
   var maxS=days.reduce(function(m,d){return Math.max(m,d.session||0);},1);
-  return '<section class="card"><div class="item-head"><h3>Visitors to buyers · last 30 days</h3></div><p class="help">Anonymous counts only. A session is one visit to the site; a checkout start is someone choosing a ticket and continuing to payment.</p><div class="kpis"><div class="kpi"><b>'+esc(t.session||0)+'</b><span>Visits</span></div><div class="kpi"><b>'+esc(t.view||0)+'</b><span>Page views</span></div><div class="kpi"><b>'+esc(t.checkout_start||0)+'</b><span>Ticket checkouts started</span></div><div class="kpi"><b>'+esc(t.paid||0)+'</b><span>Ticket orders paid</span></div><div class="kpi"><b>'+pct(t.checkout_start||0,t.session||0)+'</b><span>Visits that started checkout</span></div><div class="kpi"><b>'+pct(t.paid||0,t.checkout_start||0)+'</b><span>Checkouts that paid</span></div><div class="kpi"><b>'+esc(t.merch_checkout||0)+'</b><span>Merch checkouts started</span></div></div>'+
+  return '<section class="card"><div class="item-head"><h3>Visitors to buyers · last 30 days</h3></div><p class="help">Anonymous counts only. A session is one visit to the site; a checkout start is someone choosing a ticket and continuing to payment.</p><div class="kpis"><div class="kpi"><b>'+esc(t.session||0)+'</b><span>Visits</span></div><div class="kpi"><b>'+esc(t.view||0)+'</b><span>Page views</span></div><div class="kpi"><b>'+esc(t.checkout_start||0)+'</b><span>Ticket checkouts started</span></div><div class="kpi"><b>'+esc(t.paid||0)+'</b><span>Ticket orders paid</span></div><div class="kpi"><b>'+pct(t.checkout_start||0,t.session||0)+'</b><span>Visits that started checkout</span></div><div class="kpi"><b>'+pct(t.paid||0,t.checkout_start||0)+'</b><span>Checkouts that paid</span></div><div class="kpi"><b>'+esc(t.merch_checkout||0)+'</b><span>Merch checkouts started</span></div></div>'+stepsHtml(t)+
     (days.length?'<div class="table-wrap"><table><thead><tr><th>Day</th><th>Visits</th><th></th><th>Checkouts</th><th>Paid</th></tr></thead><tbody>'+days.map(function(d){return '<tr><td>'+esc(d.day)+'</td><td>'+esc(d.session||0)+'</td><td style="width:34%"><span class="bar" style="width:'+Math.max(2,Math.round((d.session||0)/maxS*100))+'%"></span></td><td>'+esc(d.checkout_start||0)+'</td><td>'+esc(d.paid||0)+'</td></tr>';}).join('')+'</tbody></table></div>':'<div class="empty">No visits counted yet.</div>')+'</section>';
 }
 function couponStatsHtml(d){
@@ -2029,7 +2057,7 @@ function couponStatsHtml(d){
 function reportsHtml(){
   if(!state.reports)return '<div class="empty">Loading reports…</div>';
   var d=state.reports,financial=Boolean(d.financial),all=Number(d.ticketRevenue||0)+Number(d.merchRevenue||0),list=function(rows,key,label){return rows&&rows.length?'<div class="table-wrap"><table><thead><tr><th>'+label+'</th><th>Total</th></tr></thead><tbody>'+rows.slice(0,10).map(function(row){return '<tr><td>'+esc(row.name)+'</td><td>'+esc(row[key])+'</td></tr>';}).join('')+'</tbody></table></div>':'<div class="empty">No data yet.</div>';};
-  return '<div class="notice">'+(financial?'Live ticket and merch totals.':'Operational statistics only. Payment amounts and revenue are hidden from your role.')+'</div><div class="kpis">'+(financial?'<div class="kpi"><b>'+naira(all)+'</b><span>Total sales</span></div><div class="kpi"><b>'+naira(d.ticketRevenue)+'</b><span>Ticket revenue</span></div><div class="kpi"><b>'+naira(d.merchRevenue)+'</b><span>Merch revenue</span></div>':'')+'<div class="kpi"><b>'+esc(d.ticketOrders)+'</b><span>Ticket orders</span></div><div class="kpi"><b>'+esc(d.merchOrders)+'</b><span>Merch orders</span></div></div><section class="card"><h3>Best-selling merch</h3>'+list(d.products,'quantity','Product')+'</section>'+couponStatsHtml(d)+funnelHtml();
+  return '<div class="notice">'+(financial?'Live ticket and merch totals.':'Operational statistics only. Payment amounts and revenue are hidden from your role.')+'</div><div class="kpis">'+(financial?'<div class="kpi"><b>'+naira(all)+'</b><span>Total sales</span></div><div class="kpi"><b>'+naira(d.ticketRevenue)+'</b><span>Ticket revenue</span></div><div class="kpi"><b>'+naira(d.merchRevenue)+'</b><span>Merch revenue</span></div>':'')+'<div class="kpi"><b>'+esc(d.ticketOrders)+'</b><span>Ticket orders</span></div><div class="kpi"><b>'+esc(d.merchOrders)+'</b><span>Merch orders</span></div></div><section class="card"><h3>Best-selling merch</h3>'+list(d.products,'quantity','Product')+'</section>'+couponStatsHtml(d)+funnelHtml()+abandonedHtml();
 }
 function photosHtml(){
   var d=state.photos;
