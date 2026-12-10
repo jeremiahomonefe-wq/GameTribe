@@ -177,7 +177,12 @@ a{color:inherit}
 .videos-grid.feature .video-card:first-child{grid-column:1/-1;border:2px solid rgba(251,182,20,.55);border-radius:22px;box-shadow:0 22px 54px rgba(0,0,0,.4)}
 .videos-grid.feature .video-card:first-child .yt-play,.videos-grid.feature .video-card:first-child .video-play-btn{transform:scale(1.3)}
 .videos-grid.feature .video-card:first-child:hover .video-play-btn{transform:scale(1.4)}
-@media(min-width:700px){.videos-grid.feature{grid-template-columns:repeat(3,1fr);gap:20px}}
+/* phones: swipe through the videos; iPad: two per row; desktop: featured video then three across */
+@media(max-width:699px){.videos-grid.feature{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:86%;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 4%;padding-bottom:6px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.videos-grid.feature .video-card,.videos-grid.feature .video-card:first-child{grid-column:auto;scroll-snap-align:center;border-radius:18px}
+.videos-grid.feature .video-card:first-child .yt-play,.videos-grid.feature .video-card:first-child .video-play-btn{transform:none}}
+@media(min-width:700px) and (max-width:1023px){.videos-grid.feature{grid-template-columns:repeat(2,1fr);gap:16px}.videos-grid.feature .video-card:last-child:nth-child(even){grid-column:1/-1}}
+@media(min-width:1024px){.videos-grid.feature{grid-template-columns:repeat(3,1fr);gap:20px}}
 .video-embed::after{display:none}
 .video-card{position:relative;aspect-ratio:9/16;border-radius:18px;overflow:hidden;background:#000;border:1px solid rgba(255,255,255,.1)}
 .video-card video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:pointer}
@@ -369,6 +374,24 @@ a{color:inherit}
 .tk-card{max-width:none;flex-basis:100%}.tk-prog li span{font-size:11px}.tk-prog li::after{margin:0 6px}
 }
 @media(prefers-reduced-motion:reduce){.tk-dialog{animation:none}.tk-card{transition:none}}
+
+/* ticket window: compact bar, iPad = smaller cards two per row, phone = tighter */
+.tk-bar{display:flex!important;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.tk-bar .tk-qty{flex:0 0 auto;margin:0!important}.tk-bar .ticket-summary{flex:1 1 200px;margin:0!important;padding:8px 12px!important;font-size:13px}
+.tk-bar #ticketStatus,.tk-bar .tk-actions{flex:1 1 100%;margin:0}.tk-bar .tk-actions .btn{min-height:46px}
+@media(min-width:701px) and (max-width:1100px){
+.tk-overlay.tk-wide>.tk-dialog{width:min(100%,700px)!important}
+.tk-head{padding:20px 24px 16px}.tk-head h2{font-size:26px}.tk-head p{font-size:12px}
+#ticketPurchaseForm{padding:16px 22px 0!important}.tk-bar{margin:12px -22px 0!important;padding:12px 22px 14px!important}
+#tkCards{gap:12px}.tk-card{flex:0 0 calc(50% - 6px);max-width:none;border-radius:18px}
+.tk-body{padding:12px 14px 14px}.tk-card h4{font-size:15px}.tk-price{font-size:24px!important}.tk-card ul{font-size:13px;margin:10px 0!important}.tk-card li{margin-bottom:6px}.tk-card li span{width:22px;height:22px;font-size:11px}.tk-chips span{font-size:10px;padding:3px 8px}.tk-pick{padding:10px!important;font-size:14px}
+}
+@media(max-width:700px){
+.tk-head h2{font-size:22px}.tk-head p{display:none}.tk-prog{margin-bottom:14px!important}
+#tkCards{gap:12px}.tk-card ul{font-size:13px}.tk-body{padding:14px}.tk-price{font-size:26px!important}
+.tk-bar .ticket-summary{flex-basis:140px}
+}
+@media(max-width:480px){.tk-bar .tk-qty b{display:none}.tk-bar .tk-qty button{width:38px;height:38px}.tk-bar .tk-qty input{width:54px!important;padding:8px!important}.tk-bar{gap:8px 10px}}
 #ticketPayButton:disabled{opacity:.65;cursor:not-allowed}
 .qty-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .qty-quick button{border:1.5px solid rgba(28,20,16,.25);border-radius:999px;background:#fff;color:var(--ink);font:800 14px var(--body);padding:8px 16px;min-width:46px;cursor:pointer}
