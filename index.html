@@ -392,6 +392,22 @@ a{color:inherit}
 .tk-bar .ticket-summary{flex-basis:140px}
 }
 @media(max-width:480px){.tk-bar .tk-qty b{display:none}.tk-bar .tk-qty button{width:38px;height:38px}.tk-bar .tk-qty input{width:54px!important;padding:8px!important}.tk-bar{gap:8px 10px}}
+
+/* phones: two ticket cards per row (an opened card takes the full row) */
+@media(max-width:700px){
+#tkCards{gap:10px}
+.tk-card,.tk-card:hover{flex:0 0 calc(50% - 5px)!important;max-width:none!important;min-width:0;border-radius:16px;transform:none}
+.tk-card.open{flex-basis:100%!important}
+.tk-card img{border-radius:12px 12px 0 0}
+.tk-body{padding:10px 10px 12px}
+.tk-card h4{font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+.tk-price{font-size:19px!important;margin:3px 0 6px}.tk-price s{display:block;font-size:11px}
+.tk-when{font-size:10px}.tk-badge{font-size:10px;padding:2px 8px}
+.tk-chips{gap:4px}.tk-chips span{font-size:9.5px;padding:3px 7px}
+.tk-card ul{font-size:11.5px;margin:8px 0!important;padding-top:8px!important}.tk-card li{gap:6px;margin-bottom:5px}.tk-card li span{width:18px;height:18px;font-size:10px}
+.tk-more{font-size:11px;padding-bottom:6px}
+.tk-pick{padding:9px 6px!important;font-size:12px!important}
+}
 #ticketPayButton:disabled{opacity:.65;cursor:not-allowed}
 .qty-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .qty-quick button{border:1.5px solid rgba(28,20,16,.25);border-radius:999px;background:#fff;color:var(--ink);font:800 14px var(--body);padding:8px 16px;min-width:46px;cursor:pointer}
@@ -1762,7 +1778,7 @@ document.querySelectorAll('.video-card').forEach(function(card){
     tkEl('tkCards').innerHTML=Array.prototype.map.call(sel.options,function(o){
       var t=TICKET_SETTINGS[o.value];if(!t)return '';var a=availFor(o.value),n=t.admits||1;
       var c=t.card||{features:[]},on=o.value===sel.value,all=TK_OPEN[o.value],f=c.features||[],low=a.left!==null&&a.left<=SHOW_LEFT_BELOW;
-      return '<div class="tk-card tk-'+(c.color||'cream')+(on?' on':'')+'">'+(c.image?'<img src="'+tkSafe(c.image)+'" alt="" loading="lazy">':'')+'<div class="tk-body">'+(c.badge?'<span class="tk-badge">'+tkSafe(c.badge)+'</span>':'')+(c.when?'<small class="tk-when">'+tkSafe(c.when)+'</small>':'')+
+      return '<div class="tk-card tk-'+(c.color||'cream')+(on?' on':'')+(all?' open':'')+'">'+(c.image?'<img src="'+tkSafe(c.image)+'" alt="" loading="lazy">':'')+'<div class="tk-body">'+(c.badge?'<span class="tk-badge">'+tkSafe(c.badge)+'</span>':'')+(c.when?'<small class="tk-when">'+tkSafe(c.when)+'</small>':'')+
         '<h4>'+tkSafe(tkName(o))+'</h4><div class="tk-price">'+ticketMoney(t.price)+(c.was?' <s>'+c.was+'</s>':'')+'</div><div class="tk-chips"><span>Day + Night</span><span>'+n+(n>1?' guests':' guest')+'</span></div>'+
         '<ul>'+(all?f:f.slice(0,4)).map(function(x){return '<li><span aria-hidden="true">'+tkSafe(x.icon||'\u2705')+'</span> '+tkSafe(x.text)+'</li>';}).join('')+'</ul>'+
         (f.length>4?'<button type="button" class="tk-more" data-more="'+tkSafe(o.value)+'">'+(all?'Show less':'See all '+f.length)+'</button>':'')+
