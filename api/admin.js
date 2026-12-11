@@ -965,7 +965,8 @@ export default async function handler(req, res) {
       const image = String(product.image || '').trim().slice(0, 1000);
       const price = Number(product.price), stock = Number(product.stock);
       const variants = Array.isArray(product.variants) ? product.variants.slice(0, 100).map((variant) => ({
-        colour: String(variant.colour || '').trim().slice(0, 40), size: String(variant.size || '').trim().slice(0, 20), stock: Number(variant.stock)
+        colour: String(variant.colour || '').trim().slice(0, 40), size: String(variant.size || '').trim().slice(0, 20), stock: Number(variant.stock),
+        hex: /^#[0-9a-fA-F]{6}$/.test(String(variant.hex || '')) ? String(variant.hex).toLowerCase() : ''
       })).filter((variant) => variant.colour && variant.size && Number.isInteger(variant.stock) && variant.stock >= 0) : [];
       if (Array.isArray(product.variants) && product.variants.length !== variants.length) return res.status(400).json({ message: 'Each product option needs a colour, size and whole-number stock of 0 or more.' });
       const colours = variants.length ? [...new Set(variants.map((variant) => variant.colour))] : (Array.isArray(product.colours) ? [...new Set(product.colours.map((colour) => String(colour).trim().slice(0, 40)).filter(Boolean))].slice(0, 20) : []);
